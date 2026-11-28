@@ -920,12 +920,12 @@ async def query_doc_graph(
 
 def _query_doc_graph_blocking(domain: str, query: str, limit: int) -> dict:
     try:
-        from docharvest.search.graph import build_graph_from_pages
+        from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
         domain_dir = _storage._domain_dir(domain)
         pages_dir = domain_dir / "pages"
-        graph = build_graph_from_pages(domain, pages_dir)
+        graph = load_graph_cached(domain, pages_dir)
         return graph.query(query, limit=limit)
     except Exception as exc:
         return {"error": str(exc)}
@@ -950,12 +950,12 @@ async def get_related_concepts(
 
 def _get_related_concepts_blocking(domain: str, concept: str) -> dict:
     try:
-        from docharvest.search.graph import build_graph_from_pages
+        from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
         domain_dir = _storage._domain_dir(domain)
         pages_dir = domain_dir / "pages"
-        graph = build_graph_from_pages(domain, pages_dir)
+        graph = load_graph_cached(domain, pages_dir)
         return graph.get_related_concepts(concept)
     except Exception as exc:
         return {"error": str(exc)}

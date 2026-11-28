@@ -9,6 +9,9 @@ from abc import ABC, abstractmethod
 import re
 from urllib.parse import urljoin, urlparse, urlunparse, urldefrag
 
+from bs4 import BeautifulSoup
+from markdownify import markdownify as md
+
 
 # ── URL Helpers ─────────────────────────────────────────────
 
@@ -177,10 +180,40 @@ def looks_like_challenge_or_blocked(html: str, status_code: int = 200) -> bool:
 
 
 class Provider(ABC):
-    """Abstract base for documentation site providers."""
+    """Abstract base for documentation site providers.
+
+    The link-extraction and HTML→Markdown pipelines are implemented once here;
+    subclasses declare *what* is site-specific through class attributes and
+    only override the pipeline when a site genuinely needs different logic.
+    """
 
     name: str = ""
     priority: int = 0  # Higher = tried first during auto-detect
+
+    # ── Declarative extraction contract ─────────────────────
+    #: CSS selectors tried in order to locate the content root.
+    CONTENT_SELECTORS: tuple[str, ...] = (
+        "main",
+        "article",
+        'div[class*="md-content"]',
+        'div[class*="rst-content"]',
+        "div.content",
+        "body",
+    )
+    #: Extra CSS selectors whose elements are removed before conversion.
+    EXTRA_CHROME_SELECTORS: tuple[str, ...] = ()
+    #: Tags always stripped from the document.
+    CHROME_TAGS: tuple[str, ...] = ("nav", "footer", "aside", "script", "style")
+    #: Try ``<url>.md`` before fetching HTML (native markdown endpoints).
+    PROBE_MD: bool = False
+    #: Regex removing permalink anchors from converted Markdown.
+    CLEAN_PERMALINK_RE: re.Pattern[str] | None = re.compile(
+        r"\s*\[(?:¶|#|⚓)\]\([^)]*\)| ¶(?=\n|$)"
+    )
+    #: Skip ``.md`` links during crawl-link extraction.
+    SKIP_MD_LINKS: bool = False
+    #: Path prefixes excluded from crawl-link extraction (site assets, …).
+    EXCLUDE_PATH_PREFIXES: tuple[str, ...] = ()
 
     # ── Detection ───────────────────────────────────────────
 
@@ -198,7 +231,6 @@ class Provider(ABC):
 
     # ── Link extraction ─────────────────────────────────────
 
-    @abstractmethod
     def extract_links(
         self,
         url: str,
@@ -207,6 +239,9 @@ class Provider(ABC):
         exclude_paths: list[str] | None = None,
     ) -> set[str]:
         """Extract same-domain links for crawling / discovery.
+
+        ``path_scope`` is matched on segment boundaries: ``/docs`` matches
+        ``/docs`` and ``/docs/x`` but never ``/docsx``.
 
         Args:
             url:           Page URL (used to resolve relative links).
@@ -217,13 +252,39 @@ class Provider(ABC):
         Returns:
             Set of absolute, same-domain URLs.
         """
-        ...
+        soup = BeautifulSoup(html, "html.parser")
+        base_domain = urlparse(url).netloc
+        links: set[str] = set()
+
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            if href.startswith(("javascript:", "mailto:", "tel:", "data:")):
+                continue
+            full = urljoin(url, href)
+            parsed = urlparse(full)
+            if parsed.netloc != base_domain:
+                continue
+            if parsed.fragment and not parsed.path and not parsed.query:
+                continue
+            if self.SKIP_MD_LINKS and is_md_url(full):
+                continue
+            if any(parsed.path.startswith(p) for p in self.EXCLUDE_PATH_PREFIXES):
+                continue
+            if path_scope and not _path_in_scope(parsed.path, path_scope):
+                continue
+            if exclude_paths and any(ex in parsed.path for ex in exclude_paths):
+                continue
+            links.add(full)
+
+        return links
 
     # ── Content extraction ──────────────────────────────────
 
-    @abstractmethod
     def extract_content(self, url: str, session) -> str:
         """Fetch and extract clean markdown content from a URL.
+
+        When :attr:`PROBE_MD` is set, ``<url>.md`` is tried first; a soft-200
+        HTML shell from that endpoint is rejected via :func:`looks_like_html`.
 
         Args:
             url:     The page URL.
@@ -232,7 +293,58 @@ class Provider(ABC):
         Returns:
             Clean markdown text, or ``""`` on failure.
         """
-        ...
+        if self.PROBE_MD:
+            md_url = content_probe_url(url) + ".md"
+            try:
+                resp = session.get(md_url, timeout=20)
+                if resp.status_code == 200:
+                    text = decode_response(resp)
+                    ctype = resp.headers.get("Content-Type", "")
+                    if not looks_like_html(text, ctype):
+                        return self.clean_probe_markdown(text)
+            except Exception:
+                pass
+
+        try:
+            resp = session.get(url, timeout=20)
+            if resp.status_code != 200:
+                return ""
+            html = decode_response(resp)
+        except Exception:
+            return ""
+
+        return self._extract_md_from_html(html)
+
+    def clean_probe_markdown(self, text: str) -> str:
+        """Clean a native ``.md`` probe body (overridable per site)."""
+        return self._clean_markdown(text)
+
+    @classmethod
+    def _extract_md_from_html(cls, html: str) -> str:
+        """Convert HTML to markdown using the class's declarative selectors."""
+        soup = BeautifulSoup(html, "html.parser")
+        for tag in soup.find_all(list(cls.CHROME_TAGS)):
+            tag.decompose()
+        for selector in cls.EXTRA_CHROME_SELECTORS:
+            for el in soup.select(selector):
+                el.decompose()
+
+        main = None
+        for selector in cls.CONTENT_SELECTORS:
+            main = soup.select_one(selector)
+            if main is not None:
+                break
+        body = str(main) if main is not None else html
+        markdown = md(body, heading_style="ATX")
+        return cls._clean_markdown(markdown)
+
+    @classmethod
+    def _clean_markdown(cls, text: str) -> str:
+        """Strip permalink anchors and normalise blank-line runs."""
+        if cls.CLEAN_PERMALINK_RE is not None:
+            text = cls.CLEAN_PERMALINK_RE.sub("", text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        return text.strip()
 
     # ── Optional overrides ──────────────────────────────────
 
@@ -249,6 +361,14 @@ class Provider(ABC):
         if m:
             return m.group(1).strip()
         return url.rstrip("/").split("/")[-1] or "Home"
+
+
+def _path_in_scope(path: str, scope: str) -> bool:
+    """Segment-safe prefix match: ``/docs`` matches ``/docs``/``/docs/x``."""
+    normalized = (scope or "").rstrip("/")
+    if not normalized:
+        return True
+    return path == normalized or path.startswith(normalized + "/")
 
 
 # ── Registry ────────────────────────────────────────────────

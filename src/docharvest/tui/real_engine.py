@@ -8,7 +8,6 @@ the TUI actually launches with no injected engine.
 from __future__ import annotations
 
 import difflib
-import re
 from pathlib import Path
 
 from .engine_protocol import (
@@ -55,25 +54,23 @@ def _search_index():
     return SearchIndex()
 
 
-_HEADING_SPLIT = re.compile(r"^(#{1,2})\s+(.+?)$", re.MULTILINE)
-
-
 def _split_pages(markdown: str) -> list[tuple[str, str]]:
-    """Split a book file into (title, body) chunks at #/## headings."""
+    """Split a book file into (title, body) chunks at #/## headings.
+
+    Uses the shared code-fence-aware splitter, so a ``#`` comment inside a
+    fenced code block never starts a page.
+    """
     if not markdown:
         return []
-    matches = list(_HEADING_SPLIT.finditer(markdown))
-    if not matches:
-        return [("(untitled)", markdown)]
+    from docharvest.splitter import iter_markdown_sections
+
     pages: list[tuple[str, str]] = []
-    for i, match in enumerate(matches):
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(markdown)
-        title = match.group(2).strip()
-        pages.append((title, markdown[match.end():end].strip()))
-    preamble = markdown[: matches[0].start()].strip()
-    if preamble:
-        pages.insert(0, ("(front matter)", preamble))
-    return pages
+    for section in iter_markdown_sections(markdown):
+        if section.level == 0:
+            pages.append(("(front matter)", section.raw.strip()))
+        elif section.level in (1, 2):
+            pages.append((section.heading, section.body))
+    return pages or [("(untitled)", markdown)]
 
 
 def _excerpt(text: str, limit: int = 240) -> str:

@@ -811,7 +811,7 @@ class ApiBridge:
     def get_doc_graph(self, domain: str, query: str = "") -> dict[str, Any]:
         """Build and query the concept and entity graph for domain."""
         try:
-            from ..search.graph import build_graph_from_pages
+            from ..search.graph import load_graph_cached
             doc_dir = self._storage._domain_dir(domain)
             pages_dir = doc_dir / "pages"
             if not pages_dir.exists():
@@ -825,7 +825,7 @@ class ApiBridge:
                     "matches_count": 0,
                     "results": []
                 }
-            graph = build_graph_from_pages(domain, pages_dir)
+            graph = load_graph_cached(domain, pages_dir)
             if query and query.strip():
                 res = graph.query(query.strip(), limit=25)
                 res["success"] = True

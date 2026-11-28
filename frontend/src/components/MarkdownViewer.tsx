@@ -107,11 +107,32 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     return { words, chars, readingTimeMin, codeBlocks: Math.floor(codeBlocks) }
   }, [content])
 
-  // Extract Table of Contents
+  // Extract Table of Contents — skip fenced code blocks (``` and ~~~) so a
+  // "# comment" inside a sample never becomes a TOC entry.
   const toc: TocItem[] = useMemo(() => {
     const items: TocItem[] = []
     const lines = content.split("\n")
+    let inFence = false
+    let fenceChar = ""
+    let fenceLen = 0
     lines.forEach((line, idx) => {
+      const trimmed = line.trim()
+      const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/)
+      if (fenceMatch) {
+        const marker = fenceMatch[1]
+        if (!inFence) {
+          inFence = true
+          fenceChar = marker[0]
+          fenceLen = marker.length
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+          inFence = false
+          fenceChar = ""
+          fenceLen = 0
+        }
+        return
+      }
+      if (inFence) return
+
       const match = line.match(/^(#{1,4})\s+(.+)$/)
       if (match) {
         const level = match[1].length

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -171,6 +172,8 @@ class DocGraph:
 
 def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
     """Construct a DocGraph by parsing markdown files in a harvested pages directory."""
+    from docharvest.splitter import iter_markdown_sections
+
     graph = DocGraph(domain)
     if not pages_dir.exists() or not pages_dir.is_dir():
         return graph
@@ -201,10 +204,14 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
         page_id = id_by_rel[rel]
         page_title = md_file.stem.replace("_", " ").title()
 
-        # Extract title from frontmatter or first heading if present
-        title_match = re.search(r"^#\s+(.+)$", content, re.MULTILINE)
-        if title_match:
-            page_title = title_match.group(1).strip()
+        # Code-fence-aware headings: levels 2-3 become nodes, and the first
+        # level-1 heading is the page title. A "# comment" inside a fenced
+        # code block is never a heading here.
+        sections = iter_markdown_sections(content)
+        for section in sections:
+            if section.level == 1 and section.heading:
+                page_title = section.heading
+                break
 
         graph.add_node(GraphNode(
             id=page_id,
@@ -215,10 +222,11 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
         ))
 
         # Extract headings (level 2 and 3)
-        heading_matches = re.finditer(r"^(#{2,3})\s+(.+)$", content, re.MULTILINE)
         heading_counts: Dict[str, int] = {}
-        for h_match in heading_matches:
-            h_text = h_match.group(2).strip()
+        for section in sections:
+            if section.level not in (2, 3):
+                continue
+            h_text = section.heading
             base_slug = h_text.lower().replace(" ", "-")
             count = heading_counts.get(base_slug, 0) + 1
             heading_counts[base_slug] = count
@@ -281,4 +289,54 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
                 relation="links_to",
             ))
 
+    return graph
+
+
+# ── Per-domain cache ────────────────────────────────────────
+
+#: domain + pages-dir key → (signature, graph). The signature is the newest
+#: page mtime plus the file count, so an added/edited/removed page invalidates
+#: the entry without reparsing the corpus on every query.
+_GRAPH_CACHE: dict[tuple[str, str], tuple[tuple[int, int], DocGraph]] = {}
+_GRAPH_CACHE_LOCK = threading.Lock()
+
+
+def _pages_signature(pages_dir: Path) -> tuple[int, int]:
+    newest = 0
+    count = 0
+    for page_file in pages_dir.rglob("*.md"):
+        try:
+            stat = page_file.stat()
+        except OSError:
+            continue
+        count += 1
+        newest = max(newest, stat.st_mtime_ns)
+    return newest, count
+
+
+def load_graph_cached(domain: str, pages_dir: Path) -> DocGraph:
+    """Return the domain's DocGraph, rebuilding only when ``pages/`` changes.
+
+    Queries that hit the cache skip parsing every Markdown file; a new or
+    modified page changes the mtime/count signature and triggers one rebuild.
+    """
+    from docharvest.providers.base import canonical_domain
+
+    try:
+        key = (canonical_domain(domain) or domain, str(Path(pages_dir).resolve()))
+    except OSError:
+        key = (domain, str(pages_dir))
+    try:
+        signature = _pages_signature(pages_dir)
+    except OSError:
+        signature = (0, 0)
+
+    with _GRAPH_CACHE_LOCK:
+        cached = _GRAPH_CACHE.get(key)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+
+    graph = build_graph_from_pages(domain, pages_dir)
+    with _GRAPH_CACHE_LOCK:
+        _GRAPH_CACHE[key] = (signature, graph)
     return graph

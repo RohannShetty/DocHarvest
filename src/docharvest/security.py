@@ -99,7 +99,6 @@ _HIDDEN_CHARS = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 
 _INJECTION_CLASSES = {name for name, _rx, _conf in _INJECTION_PATTERNS}
 
-_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 _QUOTE_RE = re.compile(r"^\s*>.*$", re.MULTILINE)
 
 #: Modes: ``flag`` (default) reports only; ``off`` skips the pass.
@@ -157,10 +156,9 @@ def redact_enabled() -> bool:
 
 def _strip_ignored_for_injection(text: str) -> str:
     """Blank fenced blocks and blockquotes, preserving line numbers."""
-    def blank(match: re.Match[str]) -> str:
-        return "\n" * match.group(0).count("\n")
+    from .splitter import blank_markdown_fences
 
-    without_fences = _FENCE_RE.sub(blank, text)
+    without_fences = blank_markdown_fences(text)
     return _QUOTE_RE.sub(lambda m: " " * len(m.group(0)), without_fences)
 
 

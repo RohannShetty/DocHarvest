@@ -113,7 +113,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P6: Consolidate Providers and Code-Fence Aware Markdown Splitting
 
-- [ ] **Depends on:** None
+- [x] **Depends on:** None
 - [ ] **Files:** `src/docharvest/providers/base.py`, `src/docharvest/providers/*.py`, `src/docharvest/utils/discovery.py`, `src/docharvest/search/index.py`, `src/docharvest/search/graph.py`, `src/docharvest/security.py`, `frontend/src/components/MarkdownViewer.tsx`
 - [ ] **Change:**
   - Move the duplicated BeautifulSoup `extract_links` (fixing segment-safe `path_scope` matching) and `extract_content` pipeline onto `Provider` in `base.py` using declarative class attributes (`CONTENT_SELECTORS`, `EXTRA_CHROME_SELECTORS`, `PROBE_MD`, `CLEAN_PERMALINK_RE`), and route provider sitemap/llms.txt discovery through `utils/discovery.py`.
