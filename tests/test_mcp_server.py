@@ -867,3 +867,173 @@ def test_read_doc_traversal_does_not_leak_secret(tmp_path, monkeypatch):
     assert "TOPSECRET_VALUE_123" not in dumped
     # Either not found or no content.
     assert res.get("found") is not True or "TOPSECRET_VALUE_123" not in (res.get("content") or "")
+
+
+# ── read_doc: missing path must be found=False (not the whole book) ──────
+
+
+def test_read_doc_missing_path_returns_not_found(tmp_path, monkeypatch):
+    """A specified-but-missing `path` must NOT silently return docs.md.
+
+    Regression: the old code fell through to the combined book, so a caller
+    asking for a page that does not exist received the entire book labeled as
+    that path.
+    """
+    from docharvest.storage import StorageManager
+
+    domain = "docs.missingpath.test"
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    monkeypatch.setattr(server, "_search", None)
+    monkeypatch.setattr(server, "_versioning", None)
+    storage.save_doc(
+        domain=domain,
+        content="# Home\n\nThe whole book body.",
+        url=f"https://{domain}/",
+        title="Home",
+        pages=1,
+        provider="generic",
+    )
+
+    res = asyncio.run(server.read_doc(domain=domain, path="does/not/exist.md"))
+
+    assert res.get("found") is False
+    assert "does/not/exist.md" in res.get("error", "")
+    assert "whole book body" not in (res.get("content") or "")
+
+
+def test_read_doc_honors_version_when_loading_a_page(tmp_path, monkeypatch):
+    """`read_doc(path=.., version=..)` reads that page from the version snapshot.
+
+    Version snapshots store the whole book, so the page's section is extracted
+    from the historical book rather than the live page tree.
+    """
+    from docharvest.storage import StorageManager
+
+    domain = "docs.versionpage.test"
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    monkeypatch.setattr(server, "_search", None)
+
+    # Live page tree: the "Auth" page now has new content.
+    pages_dir = storage._domain_dir(domain) / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    (pages_dir / "auth.md").write_text(
+        "---\ntitle: Auth\nsource_url: https://x/auth\n---\n\n# Auth\n\nNEW live content\n",
+        encoding="utf-8",
+    )
+    storage.save_doc(
+        domain=domain,
+        content="# Auth\n\nNEW live content",
+        url=f"https://{domain}/",
+        title="Docs",
+        pages=1,
+        provider="generic",
+    )
+    # Seed a distinct historical version holding the OLD page body.
+    vdir = storage.versions_dir(domain)
+    vdir.mkdir(parents=True, exist_ok=True)
+    (vdir / "v1.0.0.md").write_text(
+        "# Home\n\nhome body\n\n# Auth\n\nOLD versioned auth content",
+        encoding="utf-8",
+    )
+    from docharvest.storage import VersionManager
+
+    monkeypatch.setattr(server, "_versioning", VersionManager(storage))
+
+    res = asyncio.run(server.read_doc(domain=domain, path="auth.md", version="v1.0.0"))
+
+    assert res.get("found") is True
+    assert "OLD versioned auth content" in res.get("content", "")
+    assert "NEW live content" not in res.get("content", "")
+
+
+# ── export_docs: pdf implemented; unknown formats rejected ───────────────
+
+
+def test_export_docs_pdf_writes_real_pdf(tmp_path, monkeypatch):
+    from docharvest.storage import StorageManager
+
+    domain = "docs.pdfexport.test"
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    storage.save_doc(
+        domain=domain,
+        content="# Title\n\nPDF body content.",
+        url=f"https://{domain}/",
+        title="Docs",
+        pages=1,
+        provider="generic",
+    )
+
+    res = subprocess_export(domain, "pdf")
+
+    assert "error" not in res
+    assert res["format"] == "pdf"
+    path = Path(res["path"])
+    assert path.suffix == ".pdf"
+    assert path.read_bytes().startswith(b"%PDF-")
+
+
+def test_export_docs_rejects_unknown_format(tmp_path, monkeypatch):
+    from docharvest.storage import StorageManager
+
+    domain = "docs.badformat.test"
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    storage.save_doc(
+        domain=domain,
+        content="# Title\n\nbody.",
+        url=f"https://{domain}/",
+        title="Docs",
+        pages=1,
+        provider="generic",
+    )
+
+    res = subprocess_export(domain, "docx")
+
+    assert "error" in res
+    assert "Unsupported export format" in res["error"]
+
+
+# ── find_docs: described fields only, not the raw dict dump ──────────────
+
+
+def test_find_docs_ignores_unrelated_dict_values(monkeypatch):
+    monkeypatch.setattr(
+        server,
+        "_storage",
+        _FakeFindStorage(
+            [
+                {
+                    "domain": "react.dev",
+                    "title": "React",
+                    "url": "https://react.dev/",
+                    "provider": "docusaurus",
+                    # A value in another key must not match the query.
+                    "last_scraped": "2026-01-01T00:00:00Z",
+                    "total_size_kb": 42,
+                }
+            ]
+        ),
+    )
+
+    # "2026" and "42" only appear in unrelated fields.
+    assert server._find_docs_blocking("2026", 10) == []
+    assert server._find_docs_blocking("42", 10) == []
+    # Descriptive fields still match.
+    assert len(server._find_docs_blocking("react", 10)) == 1
+    assert len(server._find_docs_blocking("docusaurus", 10)) == 1
+
+
+class _FakeFindStorage:
+    def __init__(self, domains):
+        self._domains = domains
+
+    def list_domains(self):
+        return list(self._domains)
+
+
+def subprocess_export(domain: str, fmt: str) -> dict:
+    """Call the async export tool synchronously."""
+    return asyncio.run(server.export_docs(domain=domain, format=fmt))

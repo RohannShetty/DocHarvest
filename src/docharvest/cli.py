@@ -699,8 +699,11 @@ def cmd_mcp(args) -> int:
         print("MCP functionality requires the 'mcp' package.", file=sys.stderr)
         print("Install it with: pip install docharvest[mcp]", file=sys.stderr)
         return 1
-    profile = getattr(args, "profile", "minimal")
-    if profile == "minimal":
+    profile = getattr(args, "profile", "full")
+    # The `full` (12-tool) surface is the default advertised by server.json
+    # (toolCount 12), SKILL.md, and installers.py; only non-default profiles
+    # need to be forwarded explicitly.
+    if profile == "full":
         mcp_main()
     else:
         mcp_main(profile=profile)
@@ -897,8 +900,8 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument(
         "--profile",
         choices=("minimal", "full"),
-        default="minimal",
-        help="Tool schema profile (default: minimal; use full for every tool)",
+        default="full",
+        help="Tool schema profile (default: full — every tool; use minimal for core retrieval only)",
     )
     mp.set_defaults(func=cmd_mcp)
 
@@ -948,7 +951,10 @@ def main(argv: list[str] | None = None) -> int:
     if first in ("--gui", "-gui"):
         argv[0] = "gui"
     elif first in ("--mcp", "-mcp"):
-        return cmd_mcp(None)
+        # Rewrite to the `mcp` subcommand so --profile (and any future
+        # flags) are parsed exactly like `docharvest mcp --profile ...`,
+        # instead of silently dropping everything after --mcp.
+        argv[0] = "mcp"
     elif first in ("--tui", "-tui"):
         return _launch_tui()
 

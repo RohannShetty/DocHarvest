@@ -58,7 +58,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P3: Fix MCP Tool Contracts, Profile Registration, and CLI Forwarding
 
-- [ ] **Depends on:** None
+- [x] **Depends on:** None
 - [ ] **Files:** `src/docharvest/mcp/server.py`, `src/docharvest/tool_profiles.py`, `src/docharvest/cli.py`, `pyproject.toml`, `tests/test_mcp_server.py`, `tests/test_tool_profiles.py`
 - [ ] **Change:**
   - In `_read_doc_blocking`, return `found: False` when `path` is specified and missing instead of falling through to `docs.md`, and honor `version` when loading a page.

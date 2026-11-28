@@ -423,9 +423,15 @@ def _find_docs_blocking(query: str, limit: int) -> list[dict]:
         q = query.strip().lower()
         matches = []
         for d in domains:
-            domain_name = d.get("domain", "").lower()
-            title = d.get("title", "").lower()
-            if q in domain_name or q in title or any(q in str(v).lower() for v in d.values()):
+            # Search only the descriptive fields an agent would match on —
+            # never the raw dict dump (which drags in version arrays,
+            # timestamps, and incidental strings from other keys).
+            haystack = " ".join(
+                str(d.get(key, "")).lower()
+                for key in ("domain", "url", "title", "provider")
+                if d.get(key)
+            )
+            if q in haystack:
                 matches.append(d)
         return matches[:limit]
     except Exception as exc:
@@ -487,26 +493,66 @@ def _read_doc_blocking(
 ) -> dict:
     domain = canonical_domain(domain)
     try:
-        # 1. If path is provided, attempt to load that specific page
+        # 1. If path is provided, attempt to load that specific page.
         if path:
             clean_p = path.replace("\\", "/")
-            page_content = _storage.load_page(domain, clean_p)
-            if page_content is None and not clean_p.endswith(".md"):
-                page_content = _storage.load_page(domain, f"{clean_p}.md")
-            if page_content is not None:
-                bounded = _extract_topic_bounded(page_content, topic, max_tokens)
-                payload = {
+            page_content: Optional[str] = None
+            page_source: Optional[str] = None
+            if version:
+                # Honor the requested version: the version snapshot holds the
+                # whole book, so locate this page's section inside it instead
+                # of silently returning the live page tree.
+                if _versioning is None:
+                    return {
+                        "domain": domain,
+                        "path": path,
+                        "version": version,
+                        "found": False,
+                        "error": f"Versioning unavailable for domain '{domain}'",
+                    }
+                version_book = _versioning.get_version_content(domain, version)
+                if version_book is None:
+                    return {
+                        "domain": domain,
+                        "path": path,
+                        "version": version,
+                        "found": False,
+                        "error": f"Version {version!r} not found for domain '{domain}'",
+                    }
+                page_content = _page_section_in_book(version_book, clean_p, domain)
+                page_source = version_book
+            else:
+                page_content = _storage.load_page(domain, clean_p)
+                if page_content is None and not clean_p.endswith(".md"):
+                    page_content = _storage.load_page(domain, f"{clean_p}.md")
+
+            if page_content is None:
+                # A requested page that does not exist must be found: False —
+                # never fall through to returning the whole book for a
+                # missing path.
+                return {
                     "domain": domain,
                     "path": path,
-                    "topic": topic,
-                    "found": True,
-                    "token_estimate": len(bounded) // 4,
-                    "content": bounded,
+                    "version": version,
+                    "found": False,
+                    "error": f"Page {path!r} not found for domain '{domain}'",
                 }
-                flags = _security_flags(f"https://{domain}/{clean_p}", bounded)
-                if flags:
-                    payload["security_flags"] = flags
-                return payload
+
+            bounded = _extract_topic_bounded(page_content, topic, max_tokens)
+            payload = {
+                "domain": domain,
+                "path": path,
+                "topic": topic,
+                "found": True,
+                "token_estimate": len(bounded) // 4,
+                "content": bounded,
+            }
+            if version:
+                payload["version"] = version
+            flags = _security_flags(f"https://{domain}/{clean_p}", bounded)
+            if flags:
+                payload["security_flags"] = flags
+            return payload
 
         # 2. Load the combined book or versioned content
         if version:
@@ -540,6 +586,58 @@ def _read_doc_blocking(
             "found": False,
             "error": str(exc),
         }
+
+
+def _page_section_in_book(
+    book: str, clean_p: str, domain: str
+) -> Optional[str]:
+    """Locate a page's section inside a combined book for *clean_p*.
+
+    The version snapshot is the whole book, so a page read must extract the
+    section covered by that page. The page's own title is looked up from the
+    live page file (frontmatter ``title`` or first ``#`` heading), then the
+    book is split on headings and the matching section returned. Falls back
+    to the path stem so ``api/auth.md`` can still find an ``# Auth`` section.
+    None when the page cannot be located in the given book.
+    """
+    from docharvest.splitter import _split_markdown_sections
+
+    headings: list[str] = []
+    title = _page_title_from_live(domain, clean_p)
+    if title:
+        headings.append(title)
+    stem = Path(clean_p).stem or ""
+    if stem:
+        headings.append(stem.replace("-", " ").replace("_", " "))
+
+    if not headings:
+        return None
+
+    wanted = {_normalize_topic_text(h) for h in headings if h.strip()}
+    for sec in _split_markdown_sections(book):
+        first_line = sec.split("\n", 1)[0]
+        heading_norm = _normalize_topic_text(first_line)
+        if heading_norm in wanted:
+            return sec
+    return None
+
+
+def _page_title_from_live(domain: str, clean_p: str) -> Optional[str]:
+    """Read the page's title (frontmatter ``title`` or first ``#`` heading)."""
+    raw = _storage.load_page(domain, clean_p)
+    if raw is None and not clean_p.endswith(".md"):
+        raw = _storage.load_page(domain, f"{clean_p}.md")
+    if raw is None:
+        return None
+    m = re.search(r"^#\s+(.+)$", raw, re.MULTILINE)
+    if m:
+        return m.group(1).strip()
+    fm = re.match(r"\A---\n(.*?)\n---\n", raw, re.DOTALL)
+    if fm:
+        tm = re.search(r"^title:\s*(.+)$", fm.group(1), re.MULTILINE)
+        if tm:
+            return tm.group(1).strip().strip('"')
+    return None
 
 
 
@@ -715,6 +813,20 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
                 "preview": preview,
             }
 
+        if format == "pdf":
+            from docharvest.utils.export import export_to_pdf
+
+            md_path = _storage.latest_path(domain)
+            if not md_path.exists():
+                return {"error": f"No markdown source found for {domain} to render PDF"}
+            dest = _storage._domain_dir(domain) / f"{domain_to_path_name(domain)}-docs.pdf"
+            actual = export_to_pdf(md_path, dest)
+            return {
+                "path": str(actual),
+                "format": "pdf",
+                "length": len(content),
+            }
+
         if format == "rag":
             from docharvest.utils.export import wrap_with_rag_metadata
 
@@ -732,12 +844,23 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
                 "length": len(rag_content),
             }
 
-        # Default: markdown
+        if format == "markdown" or format == "md":
+            return {
+                "path": str(_storage.latest_path(domain)),
+                "format": "markdown",
+                "length": len(content),
+                "preview": content[:2000],
+            }
+
+        # Reject unsupported formats explicitly rather than silently falling
+        # back to markdown: an agent asking for "PDF" (capitalized) or a typo
+        # must hear that the format is not supported, not receive markdown
+        # labeled with the requested name.
         return {
-            "path": str(_storage.latest_path(domain)),
-            "format": "markdown",
-            "length": len(content),
-            "preview": content[:2000],
+            "error": (
+                f"Unsupported export format {format!r}. "
+                "Supported formats: markdown, jsonl, rag, pdf."
+            )
         }
     except Exception as exc:
         return {"error": str(exc)}
@@ -895,18 +1018,30 @@ if hasattr(mcp, "prompt"):
 # ── Entry point ──────────────────────────────────────────────────────
 
 
-def main(profile: str = "minimal") -> None:
-    """Run the MCP server over stdio with a named tool profile."""
-    from docharvest.tool_profiles import disabled_tools, get_profile
+def main(profile: str = "full") -> None:
+    """Run the MCP server over stdio with a named tool profile.
+
+    Tools are registered **conditionally**: only the profile's enabled tools
+    are attached to a fresh server instance at startup. The shared module-level
+    ``mcp`` keeps the full, documented 12-tool surface (registry + SKILL.md
+    advertise it); profile filtering never mutates its private tool manager.
+    """
+    from docharvest.tool_profiles import get_profile
 
     selected = get_profile(profile)
-    manager = getattr(mcp, "_tool_manager", None)
-    if manager is None:
-        raise RuntimeError("MCP SDK does not expose a tool manager")
-    registered = tuple(tool.name for tool in manager.list_tools())
-    for name in disabled_tools(selected, registered):
-        manager.remove_tool(name)
-    mcp.run(transport="stdio")
+    if FastMCP is None:
+        raise RuntimeError("MCP SDK is not installed")
+
+    profile_server = FastMCP("docharvest", **_MCP_KWARGS)
+    module_globals = globals()
+    for name in selected.enabled_tools:
+        fn = module_globals.get(name)
+        if callable(fn) and not name.startswith("_"):
+            # tool() returns the function itself; registering on the fresh
+            # instance is idempotent per-instance and never touches the
+            # module-level tool manager.
+            profile_server.tool()(fn)
+    profile_server.run(transport="stdio")
 
 if __name__ == "__main__":
     main()

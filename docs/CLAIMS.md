@@ -67,7 +67,9 @@ reader; see Discrepancies.
 `--workers` (default 8), `--latest-only`, `--versions`, `--output {both,library,local}`,
 `-o/--output-dir`, `--no-snapshot`, `--preset`, `--render`, `--rag`, `--pdf`.
 
-`mcp` has `--profile {minimal,full}` and defaults to minimal. `init` takes `--client`,
+`mcp` has `--profile {minimal,full}` and defaults to full (the 12-tool surface
+advertised by `server.json` / `SKILL.md`); `--profile minimal` trims to the core
+retrieval tools. `init` takes `--client`,
 `--url`, `--dry-run`, `--force`; `setup` has a different, smaller client set. `bench` takes
 `--dataset`, `--k`, `--json`.
 
