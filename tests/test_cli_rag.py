@@ -129,6 +129,29 @@ class TestRagExport:
         assert "RAG JSONL" not in out
         assert not list(tmp_path.rglob("*_rag.jsonl"))
 
+    def test_rag_with_local_output_reads_local_page_tree(
+        self, tmp_path, capsys, fake_engine
+    ):
+        """`--output local --rag` must export from result.local_path.
+
+        Local-only captures never write the library, so exporting from
+        _default_storage() produced zero records. The RAG source must be the
+        local pages/ tree the capture just wrote.
+        """
+        rc = cli.main(
+            ["capture", "https://docs.example.com/", "--output", "local", "--rag"]
+        )
+
+        assert rc == 0
+        rag_path = _printed_rag_path(capsys)
+        assert rag_path.exists(), f"JSONL not written at printed path {rag_path}"
+        records = [json.loads(line) for line in rag_path.read_text(encoding="utf-8").splitlines()]
+        assert len(records) == len(PAGES)
+        assert {r["id"] for r in records} == {p["url"] for p in PAGES}
+        # The library stayed untouched in local mode.
+        library = tmp_path / "library" / "docs"
+        assert not library.exists() or not any(library.iterdir())
+
     def test_rag_with_zero_pages_writes_nothing(self, capsys, monkeypatch, fixture_server):
         # 0 pages: api.capture probes the source URL, so use the local
         # fixture server to keep the test fully offline.

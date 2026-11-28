@@ -347,6 +347,30 @@ def test_render_without_playwright_reports_clean_error(
     assert "docharvest[render]" in err
 
 
+def test_render_true_in_preset_is_preserved_without_the_flag(
+    isolated_env, fake_capture, monkeypatch
+):
+    """`render = true` in a config preset must survive when --render is absent.
+
+    The flag used to default to False and overwrite the preset value through
+    cli_overrides; it now defaults to None ("not provided").
+    """
+    from docharvest.utils import renderer
+
+    monkeypatch.setattr(renderer, "is_render_available", lambda: True)
+    (isolated_env / "docharvest.toml").write_text(
+        '[presets.rendered]\n'
+        'url = "https://docs.example.com/"\n'
+        "render = true\n",
+        encoding="utf-8",
+    )
+
+    rc = cli.main(["capture", "--preset", "rendered"])
+
+    assert rc == 0
+    assert fake_capture["options"].render is True
+
+
 class TestBatchCli:
     def test_url_file_skips_comments_and_blanks(self, tmp_path):
         path = tmp_path / "urls.txt"

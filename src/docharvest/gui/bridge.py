@@ -222,11 +222,15 @@ class ApiBridge:
             except (ValueError, TypeError):
                 max_pages = None
 
-        workers = int(options.get("workers", 5) or 5)
-        timeout = float(options.get("timeout", 15.0) or 15.0)
+        from ..utils.config import CAPTURE_DEFAULTS
+
+        workers = int(options.get("workers", CAPTURE_DEFAULTS["workers"]) or CAPTURE_DEFAULTS["workers"])
+        timeout = float(options.get("timeout", CAPTURE_DEFAULTS["timeout"]) or CAPTURE_DEFAULTS["timeout"])
         snapshot = bool(options.get("snapshot", True))
         render = bool(options.get("render", False))
 
+        # The GUI defaults to library-only output (a deliberate safety choice:
+        # never dump into the process CWD), unlike the CLI/capture default.
         output_mode = str(options.get("output_mode", "library") or "library")
         if output_mode not in ("library", "both", "local"):
             output_mode = "library"
@@ -261,7 +265,12 @@ class ApiBridge:
             stats = {"discovered": 0, "downloaded": 0, "failed": 0}
 
             def on_progress(event: ProgressEvent):
-                if self._cancel_event.is_set() or self._cancel_requested:
+                # `written` is the post-persistence event: the artifacts are
+                # already on disk, so raising an abort here would report a
+                # failure after a successful write. Only cancel before that.
+                if event.kind != "written" and (
+                    self._cancel_event.is_set() or self._cancel_requested
+                ):
                     raise RuntimeError("Capture aborted by user")
                 kind = event.kind
                 if kind == "discovered":

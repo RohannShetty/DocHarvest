@@ -75,7 +75,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P4: Unify Defaults, Fix `--render`, Cancellation, and TUI Parity
 
-- [ ] **Depends on:** None
+- [x] **Depends on:** None
 - [ ] **Files:** `src/docharvest/cli.py`, `src/docharvest/api.py`, `src/docharvest/engine.py`, `src/docharvest/utils/config.py`, `src/docharvest/tui/engine_protocol.py`, `src/docharvest/tui/real_engine.py`, `src/docharvest/tui/screens/wizard.py`, `frontend/src/views/CaptureStudio/hooks/useCaptureConfig.ts`
 - [ ] **Change:**
   - Set `--render` default to `None` in `cli.py` so `render = true` in `config.toml` presets is preserved.

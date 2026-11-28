@@ -102,6 +102,8 @@ class RealEngine:
             local_dir=options.local_dir,
             snapshot=options.snapshot,
             timeout=options.timeout,
+            render=options.render,
+            cancel_check=options.cancel_check,
         )
         state = {"done": 0, "total": 0}
 

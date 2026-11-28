@@ -67,7 +67,7 @@ class TestMergePrecedence:
         )
         options = capture_options_from_config(cfg)
         assert isinstance(options, CaptureOptions)
-        assert options.workers == 5          # built-in default
+        assert options.workers == 8          # built-in canonical default
         assert options.timeout == 20.0
         assert options.max_pages is None     # unlimited
         assert options.snapshot is True

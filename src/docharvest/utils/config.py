@@ -53,16 +53,28 @@ except ModuleNotFoundError:
     except ModuleNotFoundError:
         tomllib = None  # type: ignore[assignment]
 
+# ── Shared capture defaults (single source of truth) ──
+# Consumed by api.CaptureOptions, utils/config.py DEFAULTS, the GUI bridge,
+# and (via get_config()) the frontend CaptureStudio. Change a value here and
+# every surface moves together.
+CAPTURE_DEFAULTS: dict[str, Any] = {
+    "workers": 8,
+    "timeout": 20.0,
+    "output_mode": "both",
+    "min_content_chars": 60,
+}
+
 # ── Default configuration values ──
 DEFAULTS: dict[str, Any] = {
-    "workers": 5,
-    "timeout": 20,
+    "workers": CAPTURE_DEFAULTS["workers"],
+    "timeout": CAPTURE_DEFAULTS["timeout"],
     "retry_attempts": 3,
     "output_dir": str(library_root()),
     "max_pages": 0,
     "prefer_md": True,
     "use_llms_txt": True,
-    "min_content_chars": 60,
+    "min_content_chars": CAPTURE_DEFAULTS["min_content_chars"],
+    "output_mode": CAPTURE_DEFAULTS["output_mode"],
 }
 
 GLOBAL_CONFIG_PATH = str(global_config_path())
@@ -250,10 +262,10 @@ def capture_options_from_config(
             max_pages = None
 
     local_dir_raw = merged.get("local_dir")
-    output_mode = str(merged.get("output_mode") or "both").lower()
+    output_mode = str(merged.get("output_mode") or CAPTURE_DEFAULTS["output_mode"]).lower()
 
     return CaptureOptions(
-        workers=int(merged.get("workers") or 8),
+        workers=int(merged.get("workers") or CAPTURE_DEFAULTS["workers"]),
         max_pages=max_pages,
         path_scope=_tuple_of_str(merged.get("path_scope")),
         exclude_paths=_tuple_of_str(merged.get("exclude_paths")),
@@ -262,11 +274,11 @@ def capture_options_from_config(
             else _tuple_of_str(merged["site_versions"])
         ),
         output_mode=output_mode if output_mode in ("both", "library", "local")
-        else "both",
+        else CAPTURE_DEFAULTS["output_mode"],
         local_dir=Path(os.path.expanduser(str(local_dir_raw)))
         if local_dir_raw else None,
         snapshot=bool(merged.get("snapshot", True)),
-        timeout=float(merged.get("timeout") or 20.0),
+        timeout=float(merged.get("timeout") or CAPTURE_DEFAULTS["timeout"]),
         render=bool(merged.get("render", False)),
     )
 
