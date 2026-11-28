@@ -29,6 +29,9 @@ v7 hardening (plan §5):
   against the same domain.
 """
 
+from __future__ import annotations
+
+import atexit
 import json
 import os
 import re
@@ -41,61 +44,31 @@ from pathlib import Path
 from docharvest.paths import LIBRARY_DIR_NAME, library_root
 from docharvest.providers.base import canonical_domain
 
+from .locks import (
+    LOCK_STALE_SECONDS,
+    DomainLock,
+    LockHeldError,
+    _process_state,
+    is_process_running,
+)
+from .path_names import domain_to_path_name
+
+__all__ = [
+    "StorageManager",
+    "DomainLock",
+    "LockHeldError",
+    "LOCK_STALE_SECONDS",
+    "atomic_write_text",
+    "domain_to_path_name",
+    "format_semver",
+    "parse_semver",
+]
+
 # Environment variable overriding the library base directory (used by tests
 # and sandboxed installs). Evaluated per-instance, not at import time.
 ENV_BASE_DIR = "DOCHARVEST_HOME"
 
-# A lock older than this is considered abandoned and may be stolen.
-LOCK_STALE_SECONDS = 15 * 60
-
 _VERSION_FILE_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)\.md$")
-
-# Characters Windows rejects in file/directory names. They are legal on POSIX,
-# so without this the same domain produced a different on-disk layout per
-# platform — and on Windows a bare ``host:port`` domain (``localhost:3000``,
-# what a local docs server looks like) could not be written at all:
-# ``mkdir("…/docs/localhost:3000")`` raises NotADirectoryError, and a lock file
-# named ``localhost:3000.lock`` silently becomes an NTFS alternate-data-stream
-# write on a file called ``localhost`` instead of its own lock.
-_WINDOWS_ILLEGAL_PATH_CHARS = frozenset('<>:"/\\|?*')
-_WINDOWS_RESERVED_NAMES = frozenset(
-    ["CON", "PRN", "AUX", "NUL"]
-    + [f"COM{i}" for i in range(1, 10)]
-    + [f"LPT{i}" for i in range(1, 10)]
-)
-
-
-def domain_to_path_name(domain: str) -> str:
-    """Map a domain to a filesystem-safe directory or file stem.
-
-    Ordinary hostnames (``docs.example.com``) pass through **unchanged**, so
-    existing libraries keep the paths they already have. Only names Windows
-    cannot store are rewritten: illegal characters become ``_``, trailing dots
-    and spaces are dropped, and reserved device names (``CON``, ``NUL``,
-    ``COM1`` …) get a ``_`` prefix.
-
-    The mapping is deliberately idempotent. :meth:`StorageManager.list_domains`
-    re-derives the domain key from the directory name and feeds it back into
-    :meth:`StorageManager._domain_dir`, so a second pass must be a no-op for an
-    already-sanitized name — which is also why the real domain always lives in
-    ``metadata.json`` rather than being inferred from the folder name.
-
-    Args:
-        domain: Domain as reported by :func:`urlparse(...).netloc`.
-
-    Returns:
-        str: A name safe to use as a single path segment.
-    """
-    safe = "".join(
-        "_" if ch in _WINDOWS_ILLEGAL_PATH_CHARS or ord(ch) < 32 else ch
-        for ch in str(domain)
-    )
-    safe = safe.rstrip(" .")
-    if not safe:
-        return "_"
-    if safe.split(".")[0].upper() in _WINDOWS_RESERVED_NAMES:
-        safe = f"_{safe}"
-    return safe
 
 
 def atomic_write_text(path: str | Path, text: str) -> Path:
@@ -146,195 +119,6 @@ def parse_semver(version_str: str) -> tuple[int, int, int] | None:
 def format_semver(parts: tuple[int, int, int]) -> str:
     """Format ``(major, minor, patch)`` as ``"v<major>.<minor>.<patch>"``."""
     return f"v{parts[0]}.{parts[1]}.{parts[2]}"
-
-
-import atexit
-import sys
-
-def _process_state(pid: int) -> str:
-    """Windows liveness probe returning ``"running" | "not_running" | "unknown"``.
-
-    Access-denied means the process exists but cannot be interrogated, so it
-    must never be reported as dead (that would let a second capture steal a
-    live lock). Errors are ``"unknown"`` for the same conservative reason.
-    """
-    try:
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        SYNCHRONIZE = 0x00100000
-        handle = kernel32.OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid
-        )
-        if not handle:
-            err = kernel32.GetLastError()
-            ERROR_ACCESS_DENIED = 5
-            if err == ERROR_ACCESS_DENIED:
-                return "running"  # exists; we just cannot interrogate it
-            return "not_running"  # ERROR_INVALID_PARAMETER (87) and friends
-        exit_code = ctypes.c_ulong()
-        STILL_ACTIVE = 259
-        if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
-            alive = exit_code.value == STILL_ACTIVE
-        else:
-            alive = True  # cannot interrogate: do not authorize lock theft
-        kernel32.CloseHandle(handle)
-        return "running" if alive else "not_running"
-    except Exception:
-        return "unknown"
-
-
-def is_process_running(pid: int) -> bool:
-    """Check whether a process with the given PID is currently active."""
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        # Conservative: "unknown" counts as running so a probe error never
-        # authorizes stealing a live lock.
-        return _process_state(pid) != "not_running"
-    else:
-        try:
-            os.kill(pid, 0)
-            return True
-        except (OSError, ProcessLookupError):
-            return False
-
-
-class LockHeldError(RuntimeError):
-    """Raised when another process holds the per-domain lock."""
-
-
-class DomainLock:
-    """Filesystem lockfile serialising captures for one domain.
-
-    The lock file lives at ``<base>/locks/<domain>.lock`` and is created with
-    ``O_CREAT | O_EXCL`` (atomic on Windows and POSIX). Locks older than
-    :data:`LOCK_STALE_SECONDS` or owned by dead processes are automatically
-    recovered.
-    """
-
-    def __init__(self, base_dir: str | Path, domain: str,
-                 stale_seconds: float = LOCK_STALE_SECONDS):
-        self.base = Path(base_dir)
-        self.domain = domain
-        self.stale_seconds = stale_seconds
-        self.path = self.base / "locks" / f"{domain_to_path_name(domain)}.lock"
-        self._acquired = False
-
-    def acquire(self) -> "DomainLock":
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = f"pid={os.getpid()} at={time.strftime('%Y-%m-%dT%H:%M:%S')}\n"
-        transient_retries = 0
-        while True:
-            try:
-                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except PermissionError:
-                # Windows sharing violation: a contender is creating/deleting
-                # the lock file right now. Retry briefly rather than surfacing
-                # a permission error to the caller.
-                transient_retries += 1
-                if transient_retries > 200:
-                    raise LockHeldError(
-                        f"Could not acquire the lock for '{self.domain}' "
-                        f"(lock: {self.path}) after repeated contention."
-                    ) from None
-                time.sleep(0.005)
-                continue
-            except FileExistsError:
-                if self._is_stale():
-                    # Steal the abandoned / dead lock and retry once.
-                    try:
-                        self.path.unlink()
-                    except OSError:
-                        pass
-                    continue
-                raise LockHeldError(
-                    f"Another gitbook-dl run appears to be capturing "
-                    f"'{self.domain}' (lock: {self.path}). "
-                    f"If this is wrong, delete the lock file or click Force Reset."
-                ) from None
-            else:
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(payload)
-                self._acquired = True
-                return self
-
-    def _is_stale(self) -> bool:
-        if not self.path.exists():
-            return True
-        try:
-            stat = self.path.stat()
-            age = time.time() - stat.st_mtime
-        except OSError:
-            return True
-
-        if age > self.stale_seconds:
-            return True
-
-        try:
-            content = self.path.read_text(encoding="utf-8", errors="replace")
-            m_pid = re.search(r"pid=(\d+)", content)
-            if m_pid:
-                pid = int(m_pid.group(1))
-                if pid != os.getpid() and not is_process_running(pid):
-                    # Process died without releasing lock -> reclaim immediately
-                    return True
-        except Exception:
-            # An unreadable lock is not proof of death: fall back to the mtime
-            # staleness window rather than stealing a possibly-live lock.
-            return age > self.stale_seconds
-
-        return False
-
-    def get_info(self) -> dict | None:
-        """Return metadata about the current lock holder, or None if unlocked."""
-        if not self.path.exists():
-            return None
-        try:
-            text = self.path.read_text(encoding="utf-8", errors="replace")
-            m_pid = re.search(r"pid=(\d+)", text)
-            m_at = re.search(r"at=([^\s]+)", text)
-            pid = int(m_pid.group(1)) if m_pid else None
-            timestamp = m_at.group(1) if m_at else ""
-            age = round(time.time() - self.path.stat().st_mtime, 1)
-            is_active = is_process_running(pid) if pid is not None else False
-            return {
-                "domain": self.domain,
-                "path": str(self.path),
-                "pid": pid,
-                "acquired_at": timestamp,
-                "age_seconds": age,
-                "is_active": is_active,
-                "is_stale": age > self.stale_seconds or (pid is not None and not is_active and pid != os.getpid()),
-                "owned_by_current_process": pid == os.getpid(),
-            }
-        except Exception:
-            return None
-
-    def release(self) -> None:
-        if not self._acquired:
-            return
-        # Windows briefly refuses to delete a file another thread is reading
-        # (the staleness probe in `_is_stale`). Retry for a bounded window so
-        # a contended release cannot leak the lock and wedge the domain.
-        for attempt in range(50):
-            try:
-                self.path.unlink()
-                break
-            except FileNotFoundError:
-                break
-            except OSError:
-                if attempt == 49:
-                    break
-                time.sleep(0.02)
-        self._acquired = False
-
-    def __enter__(self) -> "DomainLock":
-        return self.acquire()
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        self.release()
 
 
 class StorageManager:
@@ -488,6 +272,12 @@ class StorageManager:
         now = time.strftime("%Y-%m-%dT%H:%M:%S")
 
         if not meta:
+            # Materialize the initial capture as a real v1.0.0 snapshot: a
+            # version read/diff against 1.0.0 must not depend on a virtual
+            # docs.md fallback (and must never leak a later version's bytes).
+            vdir = self.versions_dir(domain)
+            vdir.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(vdir / "v1.0.0.md", content)
             meta = {
                 "domain": domain,
                 "url": url or "",
@@ -497,10 +287,10 @@ class StorageManager:
                 "last_scraped": now,
                 "total_pages": pages,
                 "total_size_kb": size_kb,
-                "latest_version": "1.0.0",
+                "latest_version": "v1.0.0",
                 "versions": [
                     {
-                        "version": "1.0.0",
+                        "version": "v1.0.0",
                         "timestamp": now,
                         "pages": pages,
                         "size_kb": size_kb,
@@ -530,10 +320,12 @@ class StorageManager:
                 },
             )
             meta["update_history"] = meta["update_history"][:50]
-            if url:
-                meta.setdefault("url", url)
-            if provider:
-                meta.setdefault("provider", provider)
+            # Fill EMPTY placeholders (e.g. from rebuild_metadata) when a
+            # real value arrives; never overwrite a non-empty value.
+            if url and not meta.get("url"):
+                meta["url"] = url
+            if provider and not meta.get("provider"):
+                meta["provider"] = provider
 
         self._write_metadata(domain, meta)
         return meta
@@ -550,8 +342,10 @@ class StorageManager:
         """Read a specific version's ``docs.md``.
 
         Accepts version strings with or without the ``v`` prefix.
-        Falls back to ``v1.0.1.md`` or ``docs.md`` if ``1.0.0`` / ``v1.0.0``
-        is requested and not directly stored as ``v1.0.0.md``.
+        ``v1.0.0`` is materialized on the first ``save_doc``, so a direct file
+        hit is the normal path. Libraries captured before materialization keep
+        a narrow legacy fallback to the live ``docs.md`` for the seed version
+        only — never to a later version's bytes.
         """
         raw_v = str(version).strip()
         norm_v = f"v{raw_v.lstrip('v')}"
@@ -560,11 +354,9 @@ class StorageManager:
         if vpath.exists():
             return vpath.read_text(encoding="utf-8")
 
-        # Seed version fallback: version 1.0.0 / v1.0.0
+        # Legacy seed: libraries created before v1.0.0 materialization have no
+        # versions/ file for the initial capture; docs.md IS that capture.
         if norm_v == "v1.0.0":
-            v101_path = vdir / "v1.0.1.md"
-            if v101_path.exists():
-                return v101_path.read_text(encoding="utf-8")
             return self.load_doc(domain)
 
         return None
@@ -696,15 +488,23 @@ class StorageManager:
             latest = version_entries[-1]["version"]
             version_entries[-1]["is_latest"] = True
         else:
-            latest = "1.0.0"
+            latest = "v1.0.0"
             version_entries.append({
-                "version": "1.0.0",
+                "version": "v1.0.0",
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 "pages": 0,
                 "size_kb": 0,
                 "is_latest": True,
                 "rebuilt": True,
             })
+            # Materialize the seed snapshot from the live book so subsequent
+            # version reads/diffs do not depend on a virtual fallback.
+            try:
+                seed = (ddir / "docs.md").read_text(encoding="utf-8")
+                (ddir / "versions").mkdir(parents=True, exist_ok=True)
+                atomic_write_text(ddir / "versions" / "v1.0.0.md", seed)
+            except OSError:
+                pass
 
         try:
             total_size_kb = round((ddir / "docs.md").stat().st_size / 1024, 1) \
@@ -753,8 +553,20 @@ class StorageManager:
                 if parts is not None and f.is_file():
                     disk_versions[format_semver(parts)] = f
 
-        entries = list(meta.get("versions", []))
-        known = {e.get("version") for e in entries}
+        entries: list[dict] = []
+        seen: set[str] = set()
+        for raw_entry in meta.get("versions", []):
+            entry = dict(raw_entry)
+            # Standardize on the v-prefixed form ("1.0.0" → "v1.0.0") so the
+            # registry matches the on-disk filenames.
+            parts = parse_semver(entry.get("version", ""))
+            if parts is not None:
+                entry["version"] = format_semver(parts)
+            version = entry.get("version")
+            if version and version not in seen:
+                seen.add(version)
+                entries.append(entry)
+        known = set(seen)
         adopted, dropped = [], []
 
         # Adopt stray files.
@@ -785,7 +597,7 @@ class StorageManager:
 
         if not entries:
             entries.append({
-                "version": "1.0.0", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "version": "v1.0.0", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 "pages": meta.get("total_pages", 0),
                 "size_kb": meta.get("total_size_kb", 0), "is_latest": True,
             })
@@ -795,10 +607,16 @@ class StorageManager:
             return parts if parts is not None else (0, 0, 0)
 
         entries.sort(key=_entry_key)
+
+        # Preserve an explicit, still-valid latest pointer (rollback state).
+        # Only defer to "highest wins" when the registry/disk set changed
+        # (stray files adopted) or the recorded pointer disappeared.
+        known_after = {e.get("version") for e in entries}
+        recorded = meta.get("latest_version")
+        recorded = f"v{str(recorded).lstrip('v')}" if recorded else ""
+        latest = recorded if (recorded in known_after and not adopted) else entries[-1]["version"]
         for e in entries:
-            e["is_latest"] = False
-        entries[-1]["is_latest"] = True
-        latest = entries[-1]["version"]
+            e["is_latest"] = e.get("version") == latest
 
         meta["versions"] = entries
         meta["latest_version"] = latest
@@ -847,10 +665,18 @@ class StorageManager:
     def delete_domain(self, domain: str) -> bool:
         """Delete all data for a domain. Returns True if it existed."""
         ddir = self._domain_dir(domain)
-        if ddir.exists():
+        existed = ddir.exists()
+        if existed:
             shutil.rmtree(ddir)
-            return True
-        return False
+        # The incremental-refresh cache lives outside docs/<domain>/; remove it
+        # with the library entry so a re-capture cannot inherit stale validators.
+        try:
+            from ..revalidate import delete_cache
+
+            delete_cache(domain)
+        except Exception:  # noqa: BLE001 - cache cleanup is best-effort
+            pass
+        return existed
 
     def rename_domain(self, old_domain: str, new_domain: str) -> bool:
         """Rename a domain directory and update its metadata. Returns True on success."""
@@ -874,6 +700,12 @@ class StorageManager:
             if meta:
                 meta["domain"] = new_domain
                 self._write_metadata(new_domain, meta)
+            try:
+                from ..revalidate import rename_cache
+
+                rename_cache(old_domain, new_domain)
+            except Exception:  # noqa: BLE001 - cache move is best-effort
+                pass
             return True
         except Exception:
             return False

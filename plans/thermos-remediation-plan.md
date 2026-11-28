@@ -94,7 +94,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P5: Fix Storage `v1.0.0`, Locks, Rollback, and Unified Export
 
-- [ ] **Depends on:** P1
+- [x] **Depends on:** P1
 - [ ] **Files:** `src/docharvest/storage/manager.py`, `src/docharvest/storage/versioning.py`, `src/docharvest/utils/export.py`, `src/docharvest/gui/bridge.py`, `src/docharvest/revalidate.py`
 - [ ] **Change:**
   - Materialize `versions/v1.0.0.md` on initial `save_doc`, standardize `"v1.0.0"`, and delete the `v1.0.1.md` fallback in `load_doc_version`.

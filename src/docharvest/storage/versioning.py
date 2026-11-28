@@ -205,11 +205,12 @@ class VersionManager:
 
         domain = canonical_domain(domain)
         meta = self._ensure_meta(domain)
-        candidates = [
-            meta.get("latest_version", "1.0.0"),
-            self._highest_disk_version(domain) or "0.0.0",
-        ]
-        newest = max(candidates, key=self._parse_version)
+        # Compare against the recorded latest version, not the highest file on
+        # disk: after a rollback the newest file is deliberately NOT the live
+        # state, and using it would mint a duplicate snapshot of the restored
+        # content. reconcile_versions keeps the pointer valid first.
+        recorded_latest = meta.get("latest_version") or "v1.0.0"
+        newest = f"v{str(recorded_latest).lstrip('v')}"
 
         vdir = self._get_versions_dir(domain)
 

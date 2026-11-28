@@ -255,7 +255,8 @@ class TestHistoryAndDiff:
         sm = StorageManager(base_dir=tmp_path)
         sm.save_doc(domain="d.com", content="C", url="u", title="T",
                     pages=1, provider="g", new_pages=1, size_kb=0.1)
-        VersionManager(sm).snapshot("d.com")
+        sm.latest_path("d.com").write_text("C2", encoding="utf-8")
+        VersionManager(sm).snapshot("d.com")  # v1.0.1
 
         assert cli.main(["history", "d.com"]) == 0
         out = capsys.readouterr().out

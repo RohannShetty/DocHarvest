@@ -88,8 +88,9 @@ class TestCorruptMetadataRecovery:
     def test_corrupt_metadata_rebuilt_from_version_files(self, sm):
         seed_domain(sm, content="V1")
         vm = VersionManager(sm)
-        vm.snapshot("test.com")                       # v1.0.1
         sm.latest_path("test.com").write_text("V2", encoding="utf-8")
+        vm.snapshot("test.com")                       # v1.0.1
+        sm.latest_path("test.com").write_text("V3", encoding="utf-8")
         vm.snapshot("test.com")                       # v1.0.2
 
         # Corrupt the registry.
@@ -100,7 +101,7 @@ class TestCorruptMetadataRecovery:
         # NEVER reset to 1.0.0 when history exists on disk.
         assert meta["latest_version"] == "v1.0.2"
         versions = {v["version"] for v in meta["versions"]}
-        assert {"v1.0.1", "v1.0.2"} <= versions
+        assert {"v1.0.0", "v1.0.1", "v1.0.2"} <= versions
         assert meta["rebuilt_from_disk"] is True
 
     def test_rebuild_persists_self_healed_metadata(self, sm):
@@ -121,7 +122,7 @@ class TestCorruptMetadataRecovery:
         sm.metadata_path("test.com").write_text(raw[: len(raw) // 2],
                                                 encoding="utf-8")
         meta = sm.get_metadata("test.com")
-        assert meta["latest_version"] == "v1.0.1"
+        assert meta["latest_version"] == "v1.0.0"
 
     def test_missing_metadata_with_history_on_disk_is_rebuilt(self, sm):
         seed_domain(sm)
@@ -129,7 +130,7 @@ class TestCorruptMetadataRecovery:
         os.unlink(sm.metadata_path("test.com"))
 
         meta = sm.rebuild_metadata("test.com")
-        assert meta["latest_version"] == "v1.0.1"
+        assert meta["latest_version"] == "v1.0.0"
 
     def test_unknown_domain_still_returns_none(self, sm):
         assert sm.get_metadata("ghost.com") is None
@@ -138,11 +139,9 @@ class TestCorruptMetadataRecovery:
     def test_save_doc_preserves_latest_version_after_rebuild(self, sm):
         seed_domain(sm)
         vm = VersionManager(sm)
-        vm.snapshot("test.com")
-        # v1.0.2 exists because the content genuinely changed — identical
-        # re-snapshots collapse onto the existing version.
+        # Changed content creates v1.0.1; identical re-snapshots collapse.
         sm.latest_path("test.com").write_text("Changed", encoding="utf-8")
-        vm.snapshot("test.com")  # v1.0.2
+        vm.snapshot("test.com")  # v1.0.1
         sm.metadata_path("test.com").write_text("###", encoding="utf-8")
 
         sm.save_doc(
@@ -157,7 +156,7 @@ class TestCorruptMetadataRecovery:
         )
         meta = sm.get_metadata("test.com")
         assert meta["latest_version"] != "1.0.0"
-        assert meta["latest_version"].startswith("v1.0.2")
+        assert meta["latest_version"].startswith("v1.0.1")
 
 
 # ── Registry consistency ────────────────────────────────────────────────
@@ -179,6 +178,7 @@ class TestReconcileVersions:
     def test_drops_dangling_entries(self, sm):
         seed_domain(sm)
         vm = VersionManager(sm)
+        sm.latest_path("test.com").write_text("Changed", encoding="utf-8")
         vm.snapshot("test.com")  # v1.0.1
         os.unlink(sm.versions_dir("test.com") / "v1.0.1.md")
 
@@ -205,21 +205,21 @@ class TestReconcileVersions:
     def test_snapshot_after_manual_file_loss_never_overwrites(self, sm):
         seed_domain(sm)
         vm = VersionManager(sm)
+        sm.latest_path("test.com").write_text("Changed", encoding="utf-8")
         vm.snapshot("test.com")  # v1.0.1
-        # Simulate a lost registry pointing at an old version while disk
-        # already has v1.0.1 holding identical content.
+        # Simulate a lost registry pointing at an older version while disk
+        # already has v1.0.1 holding the changed content.
         meta = sm.get_metadata("test.com")
         meta["latest_version"] = "1.0.0"
         sm._write_metadata("test.com", meta)
 
         version = vm.snapshot("test.com")
-        # Unchanged content collapses onto the existing latest version —
-        # no new file, and the existing v1.0.1.md is never overwritten.
-        assert version == "v1.0.1"
+        # The existing snapshot file is never overwritten; the desynced
+        # pointer simply yields the next free version.
+        assert version == "v1.0.2"
         assert (sm.versions_dir("test.com") / "v1.0.1.md").exists()
-        assert not (sm.versions_dir("test.com") / "v1.0.2.md").exists()
-        # The desynced registry pointer must be healed by the snapshot.
-        assert sm.get_metadata("test.com")["latest_version"] == "v1.0.1"
+        assert (sm.versions_dir("test.com") / "v1.0.2.md").exists()
+        assert sm.get_metadata("test.com")["latest_version"] == "v1.0.2"
 
 
 # ── Per-domain lockfile ─────────────────────────────────────────────────
@@ -262,6 +262,13 @@ class TestDomainLock:
         with sm.domain_lock("test.com") as lock:
             payload = lock.path.read_text(encoding="utf-8")
             assert f"pid={os.getpid()}" in payload
+
+    def test_lock_records_canonical_domain_for_port_qualified_host(self, sm):
+        """The sanitized lock filename must still report the canonical domain."""
+        with sm.domain_lock("localhost:3000"):
+            locks = sm.list_active_locks()
+            assert [entry["domain"] for entry in locks] == ["localhost:3000"]
+            assert (sm.locks_dir() / "localhost_3000.lock").is_file()
 
 
 class TestDomainLockContention:
@@ -341,49 +348,48 @@ class TestRollbackNoInflation:
     def test_rollback_to_same_content_creates_no_new_version(self, sm):
         seed_domain(sm, content="Same")
         vm = VersionManager(sm)
-        vm.snapshot("test.com")            # v1.0.1 ("Same")
+        vm.snapshot("test.com")            # no-op: identical to v1.0.0
         before = set(p.name for p in
                      sm.versions_dir("test.com").iterdir())
+        assert before == {"v1.0.0.md"}
 
-        result = vm.rollback("test.com", "1.0.1")
-        assert result == "v1.0.1"
+        result = vm.rollback("test.com", "1.0.0")
+        assert result == "v1.0.0"
 
         after = set(p.name for p in sm.versions_dir("test.com").iterdir())
         assert after == before  # no inflation
         meta = sm.get_metadata("test.com")
-        assert meta["latest_version"] == "v1.0.1"
+        assert meta["latest_version"] == "v1.0.0"
 
     def test_rollback_to_different_content_takes_one_safety_snapshot(self, sm):
         seed_domain(sm, content="V1")
         vm = VersionManager(sm)
-        vm.snapshot("test.com")  # v1.0.1
         sm.latest_path("test.com").write_text("V2", encoding="utf-8")
-        vm.snapshot("test.com")  # v1.0.2
+        vm.snapshot("test.com")  # v1.0.1
         # Unsaved change that no snapshot holds — the pre-rollback state
         # must be safety-snapshotted exactly once.
         sm.latest_path("test.com").write_text("V3-unsaved", encoding="utf-8")
 
-        vm.rollback("test.com", "1.0.1")
+        vm.rollback("test.com", "1.0.0")
         files = sorted(p.name for p in sm.versions_dir("test.com").iterdir())
-        assert files == ["v1.0.1.md", "v1.0.2.md", "v1.0.3.md"]
+        assert files == ["v1.0.0.md", "v1.0.1.md", "v1.0.2.md"]
         assert (
-            sm.versions_dir("test.com") / "v1.0.3.md"
+            sm.versions_dir("test.com") / "v1.0.2.md"
         ).read_text(encoding="utf-8") == "V3-unsaved"
         # Exactly ONE safety snapshot, and repeated rollbacks don't add more.
-        vm.rollback("test.com", "1.0.1")
+        vm.rollback("test.com", "1.0.0")
         files_again = sorted(p.name for p in sm.versions_dir("test.com").iterdir())
         assert files_again == files
 
     def test_rollback_updates_latest_pointer(self, sm):
         seed_domain(sm, content="V1")
         vm = VersionManager(sm)
-        vm.snapshot("test.com")
         sm.latest_path("test.com").write_text("V2", encoding="utf-8")
-        vm.snapshot("test.com")
-        vm.rollback("test.com", "1.0.1")
+        vm.snapshot("test.com")  # v1.0.1
+        vm.rollback("test.com", "1.0.0")
 
         meta = sm.get_metadata("test.com")
-        assert meta["latest_version"] == "v1.0.1"
+        assert meta["latest_version"] == "v1.0.0"
         assert sm.load_doc("test.com") == "V1"
 
     def test_rollback_missing_version_raises(self, sm):

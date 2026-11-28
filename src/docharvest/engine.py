@@ -461,7 +461,9 @@ def stream_download(
 
         changed_only = changed_only_enabled()
         if changed_only:
-            session = ConditionalSession(session, load_cache(domain), crawl_urls)
+            session = ConditionalSession(
+                session, load_cache(domain), crawl_urls, domain=domain
+            )
     except Exception:  # noqa: BLE001 - the prototype must never break a capture
         changed_only = False
 
@@ -486,7 +488,17 @@ def stream_download(
         try:
             content = ""
             render_error: str | None = None
-            if render:
+            cached_markdown: str | None = None
+            if changed_only and isinstance(session, ConditionalSession):
+                # Warm the conditional GET once. A 304 resolves to the stored
+                # page Markdown, which is returned as-is (already link-rewritten
+                # and frontmatter-free), skipping provider extraction.
+                session.get(url_to_fetch)
+                cached_markdown = session.revalidated_markdown(url_to_fetch)
+
+            if cached_markdown is not None:
+                content = cached_markdown
+            elif render:
                 try:
                     html = renderer.render_url(url_to_fetch)
                     if hasattr(provider, "_extract_md_from_html"):

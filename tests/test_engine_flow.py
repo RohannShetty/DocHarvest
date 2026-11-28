@@ -360,6 +360,10 @@ class TestEngineDoesNotSnapshot:
             new_pages=1, size_kb=0.1,
         )
         assert store.domain_exists(domain)
+        before = sorted(
+            p.name for p in store.versions_dir(domain).glob("*.md")
+        )
+        assert before == ["v1.0.0.md"]  # save_doc materializes the seed
 
         engine.stream_download(
             start_url, max_pages=None, workers=4, session=session
@@ -368,7 +372,7 @@ class TestEngineDoesNotSnapshot:
         version_files = sorted(
             p.name for p in store.versions_dir(domain).glob("*.md")
         )
-        assert version_files == [], (
+        assert version_files == before, (
             "the engine must not snapshot; api.capture owns snapshotting "
-            f"(found {version_files})"
+            f"(found {version_files}, before {before})"
         )

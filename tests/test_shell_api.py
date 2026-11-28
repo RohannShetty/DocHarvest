@@ -412,7 +412,8 @@ class TestSnapshotAndLocking:
                          title="T", pages=1, provider="gitbook",
                          new_pages=1, size_kb=0.1)
 
-        vpath = library.versions_dir(domain) / "v1.0.1.md"
+        # The initial save materializes v1.0.0 with the old content.
+        vpath = library.versions_dir(domain) / "v1.0.0.md"
 
         def assert_snapshot_already_exists():
             """Runs when the engine starts — the snapshot must predate it."""
@@ -422,7 +423,7 @@ class TestSnapshotAndLocking:
         engine = FakeEngine(on_start=assert_snapshot_already_exists)
         result = run_capture(tmp_path, engine=engine)
 
-        assert result.version_id == "v1.0.1"
+        assert result.version_id == "v1.0.0"
 
     def test_no_snapshot_flag_skips_snapshot(self, tmp_path, library):
         domain = "docs.example.com"
@@ -431,7 +432,11 @@ class TestSnapshotAndLocking:
         options = CaptureOptions(snapshot=False, local_dir=tmp_path / "out")
         result = run_capture(tmp_path, options=options)
         assert result.version_id is None
-        assert not library.versions_dir(domain).exists()
+        # save_doc legitimately materializes the initial v1.0.0; no NEW
+        # snapshot may be created when snapshot=False.
+        assert sorted(
+            p.name for p in library.versions_dir(domain).glob("*.md")
+        ) == ["v1.0.0.md"]
 
     def test_first_capture_has_no_version_id(self, tmp_path, library):
         result = run_capture(tmp_path)

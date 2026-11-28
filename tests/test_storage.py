@@ -131,10 +131,15 @@ class TestStorageManagerSaveAndLoad:
             size_kb=0.1,
         )
         meta = sm.get_metadata("test.com")
-        assert meta["latest_version"] == "1.0.0"
+        assert meta["latest_version"] == "v1.0.0"
         assert len(meta["versions"]) == 1
-        assert meta["versions"][0]["version"] == "1.0.0"
+        assert meta["versions"][0]["version"] == "v1.0.0"
         assert meta["versions"][0]["is_latest"] is True
+        # The initial capture is materialized as a real snapshot, not virtual.
+        v1 = sm.versions_dir("test.com") / "v1.0.0.md"
+        assert v1.is_file()
+        assert v1.read_text(encoding="utf-8") == "Content"
+        assert sm.load_doc_version("test.com", "1.0.0") == "Content"
 
     def test_save_creates_update_history(self, sm):
         sm.save_doc(
@@ -283,11 +288,13 @@ class TestVersionManagerSnapshot:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="# V1 Content", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
+            # Change the live book so this is a genuine new capture.
+            sm.latest_path("test.com").write_text("# V2 Content", encoding="utf-8")
             version = vm.snapshot("test.com")
-            assert version == "v1.0.1"  # bumped from 1.0.0
+            assert version == "v1.0.1"  # bumped from the materialized v1.0.0
             vpath = sm.versions_dir("test.com") / "v1.0.1.md"
             assert vpath.exists()
-            assert vpath.read_text(encoding="utf-8") == "# V1 Content"
+            assert vpath.read_text(encoding="utf-8") == "# V2 Content"
 
     def test_snapshot_bumps_patch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -295,12 +302,13 @@ class TestVersionManagerSnapshot:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Content", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
-            v1 = vm.snapshot("test.com")
-            assert v1 == "v1.0.1"
-            # Changed content bumps the patch again.
+            # The initial content is already v1.0.0; snapshotting an unchanged
+            # book is a no-op.
+            assert vm.snapshot("test.com") == "v1.0.0"
+            # Changed content bumps the patch.
             sm.latest_path("test.com").write_text("New content", encoding="utf-8")
             v2 = vm.snapshot("test.com")
-            assert v2 == "v1.0.2"
+            assert v2 == "v1.0.1"
 
     def test_snapshot_identical_content_creates_no_second_version(self):
         """Byte-identical re-snapshots must reuse the latest version id and
@@ -321,12 +329,12 @@ class TestVersionManagerSnapshot:
             )
             v1 = vm.snapshot("test.com")
             v2 = vm.snapshot("test.com")  # byte-identical content
-            assert v1 == "v1.0.1"
+            assert v1 == "v1.0.0"
             assert v2 == v1
             version_files = sorted(p.name for p in sm.versions_dir("test.com").iterdir())
-            assert version_files == ["v1.0.1.md"]
+            assert version_files == ["v1.0.0.md"]
             meta = sm.get_metadata("test.com")
-            assert meta["latest_version"] == "v1.0.1"
+            assert meta["latest_version"] == "v1.0.0"
 
     def test_snapshot_raises_without_docs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -341,6 +349,7 @@ class TestVersionManagerSnapshot:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Content", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
+            sm.latest_path("test.com").write_text("Changed", encoding="utf-8")
             version = vm.snapshot("test.com")
             meta = sm.get_metadata("test.com")
             assert meta["latest_version"] == version
@@ -361,8 +370,9 @@ class TestVersionManagerSnapshot:
                 new_pages=1,
                 size_kb=0.1,
             )
-            vm.snapshot("test.com")  # v1.0.1
             sm.latest_path("test.com").write_text("Newer content", encoding="utf-8")
+            vm.snapshot("test.com")  # v1.0.1
+            sm.latest_path("test.com").write_text("Newest content", encoding="utf-8")
             vm.snapshot("test.com")  # v1.0.2
             meta = sm.get_metadata("test.com")
             latest_versions = [v for v in meta["versions"] if v["is_latest"]]
@@ -396,9 +406,12 @@ class TestVersionManagerQueries:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Version content", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
+            # v1.0.0 is materialized on save; a changed capture becomes v1.0.1.
+            sm.latest_path("test.com").write_text("Version content v2", encoding="utf-8")
             vm.snapshot("test.com")
+            assert vm.get_version_content("test.com", "v1.0.0") == "Version content"
             content = vm.get_version_content("test.com", "v1.0.1")
-            assert content == "Version content"
+            assert content == "Version content v2"
 
     def test_get_version_content_nonexistent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -417,11 +430,10 @@ class TestVersionManagerDiff:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Line 1\nLine 2", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
-            vm.snapshot("test.com")  # v1.0.1
-            # Modify content
+            # Change content and snapshot as v1.0.1.
             sm.latest_path("test.com").write_text("Line 1\nLine 3", encoding="utf-8")
-            vm.snapshot("test.com")  # v1.0.2
-            diff_text = vm.diff("test.com", "1.0.1", "1.0.2")
+            vm.snapshot("test.com")  # v1.0.1
+            diff_text = vm.diff("test.com", "1.0.0", "1.0.1")
             assert "Line 2" in diff_text or "Line 3" in diff_text
 
     def test_diff_raises_on_missing_version(self):
@@ -445,10 +457,10 @@ class TestVersionManagerDiff:
                 new_pages=1,
                 size_kb=0.1,
             )
-            # Identical re-snapshots collapse onto one version (no v1.0.2).
-            assert vm.snapshot("test.com") == "v1.0.1"
-            assert vm.snapshot("test.com") == "v1.0.1"
-            diff_text = vm.diff("test.com", "1.0.1", "1.0.1")
+            # Identical re-snapshots collapse onto one version (no v1.0.1).
+            assert vm.snapshot("test.com") == "v1.0.0"
+            assert vm.snapshot("test.com") == "v1.0.0"
+            diff_text = vm.diff("test.com", "1.0.0", "1.0.0")
             # No diff lines (only header)
             assert diff_text.count("\n+") <= 0 or diff_text.count("\n-") <= 0
 
@@ -462,14 +474,13 @@ class TestVersionManagerRollback:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Version 1", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
-            vm.snapshot("test.com")  # v1.0.1
-            # Update content
+            # Update content, then snapshot the changed book as v1.0.1.
             sm.save_doc(domain="test.com", content="Version 2", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.2)
-            vm.snapshot("test.com")  # v1.0.2
-            # Rollback to v1.0.1
-            result = vm.rollback("test.com", "1.0.1")
-            assert result == "v1.0.1"
+            vm.snapshot("test.com")  # v1.0.1
+            # Rollback to the materialized initial capture v1.0.0
+            result = vm.rollback("test.com", "1.0.0")
+            assert result == "v1.0.0"
             content = sm.load_doc("test.com")
             assert "Version 1" in content
 
@@ -497,7 +508,6 @@ class TestVersionManagerRollback:
                 new_pages=1,
                 size_kb=0.1,
             )
-            vm.snapshot("test.com")  # v1.0.1
             sm.save_doc(
                 domain="test.com",
                 content="V2",
@@ -508,10 +518,10 @@ class TestVersionManagerRollback:
                 new_pages=1,
                 size_kb=0.1,
             )
-            vm.snapshot("test.com")  # v1.0.2
-            # Rollback — V2 is already snapshotted as v1.0.2, so no v1.0.3.
-            vm.rollback("test.com", "1.0.1")
-            assert not (sm.versions_dir("test.com") / "v1.0.3.md").exists()
+            vm.snapshot("test.com")  # v1.0.1 (V2)
+            # Rollback — V2 is already snapshotted as v1.0.1, so no v1.0.2.
+            vm.rollback("test.com", "1.0.0")
+            assert not (sm.versions_dir("test.com") / "v1.0.2.md").exists()
             assert "V1" in sm.load_doc("test.com")
 
     def test_rollback_snapshots_unsaved_current_state(self):
@@ -530,11 +540,10 @@ class TestVersionManagerRollback:
                 new_pages=1,
                 size_kb=0.1,
             )
-            vm.snapshot("test.com")  # v1.0.1
             # Current state changes WITHOUT a snapshot.
             sm.latest_path("test.com").write_text("Unsaved V2", encoding="utf-8")
-            vm.rollback("test.com", "1.0.1")
-            safety = sm.versions_dir("test.com") / "v1.0.2.md"
+            vm.rollback("test.com", "1.0.0")
+            safety = sm.versions_dir("test.com") / "v1.0.1.md"
             assert safety.exists()
             assert safety.read_text(encoding="utf-8") == "Unsaved V2"
             assert "V1" in sm.load_doc("test.com")
@@ -556,9 +565,8 @@ class TestVersionManagerChangelog:
             vm = VersionManager(sm)
             sm.save_doc(domain="test.com", content="Line 1\nLine 2", url="u",
                         title="T", pages=1, provider="generic", new_pages=1, size_kb=0.1)
-            vm.snapshot("test.com")  # v1.0.1
             sm.latest_path("test.com").write_text("Line 1\nLine 3", encoding="utf-8")
-            vm.snapshot("test.com")  # v1.0.2
+            vm.snapshot("test.com")  # v1.0.1
             entries = vm.changelog("test.com")
             assert len(entries) >= 1
             assert "version" in entries[0]
@@ -627,7 +635,7 @@ class TestSnapshotIgnoresGeneratedCaptureStamp:
             sm.save_doc(domain="stamp.com", content=book, url="u", title="T",
                         pages=2, provider="gitbook", new_pages=2, size_kb=0.1)
             first = vm.snapshot("stamp.com")
-            assert first == "v1.0.1"
+            assert first == "v1.0.0"
 
             # Same pages, new capture timestamp.
             sm.latest_path("stamp.com").write_text(
@@ -637,7 +645,7 @@ class TestSnapshotIgnoresGeneratedCaptureStamp:
             same = vm.snapshot("stamp.com")
 
             assert same == first, "a new capture stamp alone must not mint a version"
-            assert sorted(p.name for p in sm.versions_dir("stamp.com").iterdir()) == ["v1.0.1.md"]
+            assert sorted(p.name for p in sm.versions_dir("stamp.com").iterdir()) == ["v1.0.0.md"]
 
     def test_real_content_change_still_creates_version(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -646,14 +654,14 @@ class TestSnapshotIgnoresGeneratedCaptureStamp:
             book = "> Captured: 2026-01-01T00:00:00Z\n\n## Guide\n\nBody text."
             sm.save_doc(domain="stamp.com", content=book, url="u", title="T",
                         pages=1, provider="gitbook", new_pages=1, size_kb=0.1)
-            assert vm.snapshot("stamp.com") == "v1.0.1"
+            assert vm.snapshot("stamp.com") == "v1.0.0"
 
             sm.latest_path("stamp.com").write_text(
                 book + "\n\n## New Section\n\nAdded later.", encoding="utf-8"
             )
             bumped = vm.snapshot("stamp.com")
 
-            assert bumped == "v1.0.2", "real content changes must still snapshot"
+            assert bumped == "v1.0.1", "real content changes must still snapshot"
 
 class TestDomainPathName:
     """A bare ``host:port`` domain (what a local docs server looks like) could

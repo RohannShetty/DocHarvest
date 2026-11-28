@@ -4,6 +4,7 @@ Provides helpers for adding RAG metadata to chunks, exporting stored
 pages to JSONL, and converting markdown to PDF (with graceful fallback).
 """
 
+import html as _html
 import json
 import logging
 import os
@@ -166,6 +167,79 @@ def export_to_jsonl(
     return count
 
 
+#: Candidate UTF-8 TrueType families, per platform, as
+#: ``(regular, bold, italic, mono)``. The first complete-enough set wins.
+_UNICODE_FONT_SETS: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/seguisb.ttf",
+        "C:/Windows/Fonts/segoeuii.ttf",
+        "C:/Windows/Fonts/consola.ttf",
+    ),
+    (
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/ariali.ttf",
+        "C:/Windows/Fonts/cour.ttf",
+    ),
+    (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ),
+    (
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    ),
+    (
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+        "/System/Library/Fonts/Supplemental/Courier New.ttf",
+    ),
+    (
+        "/Library/Fonts/Arial.ttf",
+        "/Library/Fonts/Arial Bold.ttf",
+        "/Library/Fonts/Arial Italic.ttf",
+        "/Library/Fonts/Courier New.ttf",
+    ),
+)
+
+
+def _register_unicode_fonts(pdf) -> tuple[str, str, bool]:
+    """Register a system UTF-8 TTF family on *pdf* when one is available.
+
+    Returns ``(body_family, mono_family, unicode_ok)``. Without a usable TTF we
+    keep fpdf2's built-in helvetica/courier (latin-1 only) so PDF generation
+    still succeeds, just with replaced characters.
+    """
+    for regular, bold, italic, mono in _UNICODE_FONT_SETS:
+        if not Path(regular).is_file():
+            continue
+        try:
+            pdf.add_font("DocBody", "", regular)
+            pdf.add_font("DocBody", "B", bold if Path(bold).is_file() else regular)
+            pdf.add_font("DocBody", "I", italic if Path(italic).is_file() else regular)
+            has_mono = Path(mono).is_file()
+            if has_mono:
+                pdf.add_font("DocMono", "", mono)
+            return "DocBody", ("DocMono" if has_mono else "DocBody"), True
+        except Exception as exc:  # noqa: BLE001 - try the next family
+            logger.debug("Could not register font %s: %s", regular, exc)
+            continue
+    return "helvetica", "courier", False
+
+
+def _pdf_safe(text: str, unicode_ok: bool) -> str:
+    """Keep UTF-8 text when a Unicode font is active; else latin-1 sanitize."""
+    if unicode_ok:
+        return text
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
 def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
     """Convert a markdown file to a genuine PDF document.
 
@@ -199,26 +273,31 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
 
             def header(self):
                 if self.page_no() > 1:
-                    self.set_font("helvetica", "I", 8)
+                    self.set_font(self.font_body, "I", 8)
                     self.set_text_color(140, 140, 140)
                     self.cell(self.epw, 6, self.doc_title, align="R", new_x="LMARGIN", new_y="NEXT")
                     self.ln(4)
 
             def footer(self):
                 self.set_y(-12)
-                self.set_font("helvetica", "I", 8)
+                self.set_font(self.font_body, "I", 8)
                 self.set_text_color(140, 140, 140)
                 self.cell(self.epw, 6, f"Page {self.page_no()}", align="C")
 
         title = md_path.stem.replace("-", " ").replace("_", " ").title()
         pdf = DocPDF(title=title)
+        body_font, mono_font, unicode_ok = _register_unicode_fonts(pdf)
+        pdf.font_body = body_font
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
 
+        def safe(text: str) -> str:
+            return _pdf_safe(text, unicode_ok)
+
         # Cover / Header Banner
-        pdf.set_font("helvetica", "B", 20)
+        pdf.set_font(body_font, "B", 20)
         pdf.set_text_color(24, 24, 27)
-        pdf.cell(pdf.epw, 12, title, align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(pdf.epw, 12, safe(title), align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.set_draw_color(220, 220, 225)
         pdf.line(pdf.l_margin, pdf.get_y() + 2, pdf.l_margin + pdf.epw, pdf.get_y() + 2)
         pdf.ln(8)
@@ -235,12 +314,11 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
                 if in_code_block:
                     # Flush code block
                     pdf.set_fill_color(244, 244, 246)
-                    pdf.set_font("courier", size=9)
+                    pdf.set_font(mono_font, size=9)
                     pdf.set_text_color(50, 50, 50)
                     for cl in code_lines:
-                        safe_cl = cl.encode("latin-1", "replace").decode("latin-1")
                         pdf.set_x(pdf.l_margin)
-                        pdf.multi_cell(w=pdf.epw, h=5, text="  " + safe_cl, fill=True, new_x="LMARGIN", new_y="NEXT")
+                        pdf.multi_cell(w=pdf.epw, h=5, text=safe("  " + cl), fill=True, new_x="LMARGIN", new_y="NEXT")
                     pdf.ln(3)
                     code_lines = []
                     in_code_block = False
@@ -260,49 +338,48 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
             # Headings
             if stripped.startswith("# "):
                 pdf.ln(4)
-                pdf.set_font("helvetica", "B", 16)
+                pdf.set_font(body_font, "B", 16)
                 pdf.set_text_color(15, 23, 42)
-                text = stripped[2:].strip().encode("latin-1", "replace").decode("latin-1")
+                text = safe(stripped[2:].strip())
                 pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(w=pdf.epw, h=8, text=text, new_x="LMARGIN", new_y="NEXT")
                 pdf.ln(2)
             elif stripped.startswith("## "):
                 pdf.ln(3)
-                pdf.set_font("helvetica", "B", 13)
+                pdf.set_font(body_font, "B", 13)
                 pdf.set_text_color(30, 41, 59)
-                text = stripped[3:].strip().encode("latin-1", "replace").decode("latin-1")
+                text = safe(stripped[3:].strip())
                 pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(w=pdf.epw, h=7, text=text, new_x="LMARGIN", new_y="NEXT")
                 pdf.ln(1)
             elif stripped.startswith("### "):
                 pdf.ln(2)
-                pdf.set_font("helvetica", "B", 11)
+                pdf.set_font(body_font, "B", 11)
                 pdf.set_text_color(51, 65, 85)
-                text = stripped[4:].strip().encode("latin-1", "replace").decode("latin-1")
+                text = safe(stripped[4:].strip())
                 pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(w=pdf.epw, h=6, text=text, new_x="LMARGIN", new_y="NEXT")
                 pdf.ln(1)
             elif stripped.startswith("- ") or stripped.startswith("* "):
-                pdf.set_font("helvetica", size=10)
+                pdf.set_font(body_font, size=10)
                 pdf.set_text_color(51, 65, 85)
-                bullet_text = stripped[2:].strip().replace("**", "").encode("latin-1", "replace").decode("latin-1")
+                bullet_text = safe(stripped[2:].strip().replace("**", ""))
                 pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(w=pdf.epw, h=5, text=f"  *  {bullet_text}", new_x="LMARGIN", new_y="NEXT")
             else:
-                pdf.set_font("helvetica", size=10)
+                pdf.set_font(body_font, size=10)
                 pdf.set_text_color(30, 41, 59)
-                clean_text = stripped.replace("**", "").replace("`", "").encode("latin-1", "replace").decode("latin-1")
+                clean_text = safe(stripped.replace("**", "").replace("`", ""))
                 pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(w=pdf.epw, h=5.5, text=clean_text, new_x="LMARGIN", new_y="NEXT")
 
         # Flush any trailing code
         if in_code_block and code_lines:
             pdf.set_fill_color(244, 244, 246)
-            pdf.set_font("courier", size=9)
+            pdf.set_font(mono_font, size=9)
             for cl in code_lines:
-                safe_cl = cl.encode("latin-1", "replace").decode("latin-1")
                 pdf.set_x(pdf.l_margin)
-                pdf.multi_cell(w=pdf.epw, h=5, text="  " + safe_cl, fill=True, new_x="LMARGIN", new_y="NEXT")
+                pdf.multi_cell(w=pdf.epw, h=5, text=safe("  " + cl), fill=True, new_x="LMARGIN", new_y="NEXT")
 
         pdf.output(str(output_path))
         logger.info("PDF generated successfully via fpdf2 at %s", output_path)
@@ -312,15 +389,19 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
         logger.warning("fpdf2 PDF generation encountered error (%s), trying fallback", exc)
 
     # 2. Fallback to WeasyPrint if available
+    escaped = _html.escape(raw_md)
     try:
         import weasyprint  # type: ignore[import-untyped]
-        import re as _re
-        html_body = _re.sub(r'\n', '<br>\n', raw_md)
-        html = f"<!DOCTYPE html><html><body><pre>{html_body}</pre></body></html>"
+
+        html = f"<!DOCTYPE html><html><body><pre>{escaped}</pre></body></html>"
         weasyprint.HTML(string=html).write_pdf(str(output_path))
         return str(output_path)
     except Exception:
-        # Final fallback: save styled HTML
+        # Final fallback: save styled HTML (escaped, so markdown angle
+        # brackets cannot inject markup).
         html_path = output_path.with_suffix(".html")
-        html_path.write_text(f"<!DOCTYPE html><html><body><pre>{raw_md}</pre></body></html>", encoding="utf-8")
+        html_path.write_text(
+            f"<!DOCTYPE html><html><body><pre>{escaped}</pre></body></html>",
+            encoding="utf-8",
+        )
         return str(html_path)

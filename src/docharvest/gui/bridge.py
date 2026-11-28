@@ -767,26 +767,23 @@ class ApiBridge:
     def diff_snapshots(
         self, domain: str, old_version: str, new_version: str
     ) -> dict[str, Any]:
-        """Compute diff between two snapshots."""
+        """Compute diff between two snapshots via VersionManager (single source)."""
         try:
-            old_text = self._storage.load_doc_version(domain, old_version)
-            if old_text is None:
-                old_text = self._storage.load_doc(domain) or ""
-            new_text = self._storage.load_doc_version(domain, new_version)
-            if new_text is None:
-                new_text = self._storage.load_doc(domain) or ""
+            from ..storage.versioning import VersionManager, VersioningError
 
-            diff_lines = list(
-                difflib.unified_diff(
-                    old_text.splitlines(),
-                    new_text.splitlines(),
-                    fromfile=f"{domain} ({old_version})",
-                    tofile=f"{domain} ({new_version})",
-                    lineterm="",
+            try:
+                diff_text = VersionManager(self._storage).diff(
+                    domain, old_version, new_version
                 )
-            )
+            except VersioningError as exc:
+                # No fallback to the live docs.md: a missing version is an
+                # error, not "whatever the library currently holds".
+                return {"success": False, "error": str(exc)}
+
+            diff_lines = diff_text.splitlines()
             added = sum(1 for l in diff_lines if l.startswith("+") and not l.startswith("+++"))
             removed = sum(1 for l in diff_lines if l.startswith("-") and not l.startswith("---"))
+            has_changes = bool(diff_lines)
 
             return {
                 "success": True,
@@ -795,18 +792,18 @@ class ApiBridge:
                 "new_version": new_version,
                 "pages_added": 0,
                 "pages_removed": 0,
-                "pages_changed": 1 if diff_lines else 0,
+                "pages_changed": 1 if has_changes else 0,
                 "lines_added": added,
                 "lines_removed": removed,
                 "changes": [
                     {
                         "url": domain,
-                        "status": "changed" if diff_lines else "unchanged",
+                        "status": "changed" if has_changes else "unchanged",
                         "lines_added": added,
                         "lines_removed": removed,
                         "diff_text": "\n".join(diff_lines[:300]),
                     }
-                ] if diff_lines else [],
+                ] if has_changes else [],
             }
         except Exception as exc:
             return {"success": False, "error": str(exc)}
@@ -900,17 +897,7 @@ class ApiBridge:
             book_path = doc_dir / "docs.md"
             if not book_path.exists():
                 book_path = doc_dir / "book.md"
-
-            # Synthesize book.md if needed
-            if not book_path.exists():
-                pages_dir = doc_dir / "pages"
-                if pages_dir.exists():
-                    combined = []
-                    for p_file in sorted(pages_dir.rglob("*.md")):
-                        combined.append(p_file.read_text(encoding="utf-8", errors="replace"))
-                    if combined:
-                        book_path = doc_dir / "docs.md"
-                        book_path.write_text("\n\n---\n\n".join(combined), encoding="utf-8")
+            pages_dir = doc_dir / "pages"
 
             # Output base determination
             if custom_path:
@@ -923,76 +910,86 @@ class ApiBridge:
                     out_base = Path.cwd() / "exports"
 
             out_base.mkdir(parents=True, exist_ok=True)
+            stem = domain_to_path_name(domain)
 
             if fmt == "md":
-                dest = out_base / f"{domain_to_path_name(domain)}-book.md"
+                dest = out_base / f"{stem}-book.md"
                 if book_path.exists():
                     shutil.copy2(book_path, dest)
-                    self._register_artifact(dest)
-                    return {"success": True, "path": str(dest), "format": "md"}
-                return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                elif pages_dir.exists():
+                    # Build the bundle in the export destination only — never
+                    # write docs.md back into the library as a side effect.
+                    combined = [
+                        p.read_text(encoding="utf-8", errors="replace")
+                        for p in sorted(pages_dir.rglob("*.md"))
+                    ]
+                    if not combined:
+                        return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                    dest.write_text("\n\n---\n\n".join(combined), encoding="utf-8")
+                else:
+                    return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                self._register_artifact(dest)
+                return {"success": True, "path": str(dest), "format": "md"}
 
             elif fmt == "pdf":
                 from docharvest.utils.export import export_to_pdf
-                if not book_path.exists():
+                dest = out_base / f"{stem}-docs.pdf"
+                if book_path.exists():
+                    source_md = book_path
+                elif pages_dir.exists():
+                    import tempfile
+
+                    combined = "\n\n---\n\n".join(
+                        p.read_text(encoding="utf-8", errors="replace")
+                        for p in sorted(pages_dir.rglob("*.md"))
+                    )
+                    if not combined.strip():
+                        return {"success": False, "error": "No markdown content found to convert to PDF"}
+                    handle = tempfile.NamedTemporaryFile(
+                        "w", suffix=".md", delete=False, encoding="utf-8"
+                    )
+                    try:
+                        handle.write(combined)
+                        handle.close()
+                        actual_path = export_to_pdf(handle.name, dest)
+                    finally:
+                        try:
+                            Path(handle.name).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    self._register_artifact(actual_path)
+                    return {"success": True, "path": str(actual_path), "format": "pdf"}
+                else:
                     return {"success": False, "error": "No markdown content found to convert to PDF"}
-                dest = out_base / f"{domain_to_path_name(domain)}-docs.pdf"
-                actual_path = export_to_pdf(book_path, dest)
+                actual_path = export_to_pdf(source_md, dest)
                 self._register_artifact(actual_path)
                 return {"success": True, "path": str(actual_path), "format": "pdf"}
 
             elif fmt == "jsonl":
-                dest = out_base / f"{domain_to_path_name(domain)}-rag.jsonl"
-                pages_dir = doc_dir / "pages"
-                records = []
-                if pages_dir.exists():
-                    for md_file in sorted(pages_dir.rglob("*.md")):
-                        text = md_file.read_text(encoding="utf-8", errors="replace")
-                        rel = md_file.relative_to(pages_dir).as_posix()
-                        title = md_file.stem
-                        for l in text.splitlines()[:5]:
-                            if l.startswith("# "):
-                                title = l[2:].strip()
-                                break
-                        records.append(
-                            {
-                                "id": f"{domain}/{rel}",
-                                "domain": domain,
-                                "title": title,
-                                "path": rel,
-                                "text": text,
-                                "length": len(text),
-                            }
-                        )
+                from docharvest.utils.export import StoragePageSource, export_to_jsonl
 
-                if not records and book_path.exists():
-                    full_text = book_path.read_text(encoding="utf-8", errors="replace")
-                    sections = full_text.split("\n# ")
-                    for i, sec in enumerate(sections):
-                        if not sec.strip():
-                            continue
-                        sec_text = ("# " + sec) if i > 0 else sec
-                        first_line = sec_text.splitlines()[0].replace("#", "").strip()
-                        records.append(
-                            {
-                                "id": f"{domain}/section_{i}",
-                                "domain": domain,
-                                "title": first_line or f"Section {i}",
-                                "path": f"section_{i}.md",
-                                "text": sec_text,
-                                "length": len(sec_text),
-                            }
-                        )
-
-                with open(dest, "w", encoding="utf-8") as fh:
-                    for rec in records:
-                        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-
+                dest = out_base / f"{stem}-rag.jsonl"
+                count = export_to_jsonl(
+                    domain, StoragePageSource(self._storage, domain), str(dest)
+                )
+                if count == 0:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    return {
+                        "success": False,
+                        "error": (
+                            f"No page data for '{domain}'. The page tree is empty "
+                            "(captured before granular storage). Re-capture the "
+                            "domain to populate pages/, then export."
+                        ),
+                    }
                 self._register_artifact(dest)
                 return {
                     "success": True,
                     "path": str(dest),
-                    "count": len(records),
+                    "count": count,
                     "format": "jsonl",
                 }
             else:  # pragma: no cover - guarded above

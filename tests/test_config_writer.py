@@ -141,6 +141,40 @@ def test_rejects_unsupported_value_type(tmp_path: Path) -> None:
     assert not dest.exists(), "an unsupported value must not create the file"
 
 
+def test_updates_multiline_value_and_preserves_trailing_comment(tmp_path: Path) -> None:
+    """Root cause of config corruption: replacing only the key's first line.
+
+    A multi-line array must be replaced in full (no orphaned `"/old/",` lines)
+    and a single-line value's trailing comment must survive.
+    """
+    dest = write_toml(
+        tmp_path / "config.toml",
+        """\
+[defaults]
+path_scope = [
+  "/old/",
+  "/legacy/",
+]
+workers = 3      # tuned by hand
+""",
+    )
+
+    save_config_values(
+        {"path_scope": ["/new/"], "workers": 9}, path=dest
+    )
+
+    text = read(dest)
+    assert '"/old/"' not in text
+    assert '"/legacy/"' not in text
+    assert "# tuned by hand" in text
+    assert text.count("path_scope") == 1
+    assert text.count("workers") == 1
+
+    cfg = load_full_config(global_path=dest, project_path=tmp_path / "absent.toml")
+    assert cfg.values["path_scope"] == ["/new/"]
+    assert cfg.values["workers"] == 9
+
+
 def test_escapes_quotes_and_backslashes(tmp_path: Path) -> None:
     dest = tmp_path / "config.toml"
 

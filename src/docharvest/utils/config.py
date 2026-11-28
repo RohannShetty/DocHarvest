@@ -420,6 +420,81 @@ def _append_to_section(lines: list[str], section: str, entries: list[str]) -> No
     lines.extend(entries)
 
 
+def _value_end_line(lines: list[str], start: int, eq_index: int) -> int:
+    """Return the last physical line of the value beginning after ``=``.
+
+    Understands multi-line arrays/tables, basic/literal strings, triple-quoted
+    strings, and trailing comments, so replacing a key never strands the old
+    value's continuation lines in the file.
+    """
+    depth = 0
+    in_multiline: str | None = None
+    in_string: str | None = None
+    first = True
+    index = start
+    while index < len(lines):
+        line = lines[index]
+        pos = eq_index + 1 if first else 0
+        first = False
+        while pos < len(line):
+            ch = line[pos]
+            if in_multiline:
+                if line.startswith(in_multiline, pos):
+                    pos += 3
+                    in_multiline = None
+                    continue
+                pos += 1
+                continue
+            if in_string:
+                if ch == "\\":
+                    pos += 2
+                    continue
+                if ch == in_string:
+                    in_string = None
+                pos += 1
+                continue
+            if ch == "#":
+                break  # trailing comment: value already ended on this line
+            if line.startswith('"""', pos) or line.startswith("'''", pos):
+                in_multiline = line[pos : pos + 3]
+                pos += 3
+                continue
+            if ch in "\"'":
+                in_string = ch
+                pos += 1
+                continue
+            if ch in "[{":
+                depth += 1
+            elif ch in "]}":
+                depth -= 1
+            pos += 1
+        if in_multiline or depth > 0:
+            index += 1
+            continue
+        return index
+    return len(lines) - 1
+
+
+def _trailing_comment(line: str, value_start: int) -> str:
+    """Return a trailing ``# …`` comment from *line*, or '' when none."""
+    in_string: str | None = None
+    pos = value_start
+    while pos < len(line):
+        ch = line[pos]
+        if in_string:
+            if ch == "\\":
+                pos += 2
+                continue
+            if ch == in_string:
+                in_string = None
+        elif ch in "\"'":
+            in_string = ch
+        elif ch == "#":
+            return "  " + line[pos:].rstrip()
+        pos += 1
+    return ""
+
+
 def merge_into_toml(text: str, values: dict[str, Any], *, section: str = "defaults") -> str:
     """Merge *values* into TOML *text*, preserving comments and other tables.
 
@@ -427,20 +502,34 @@ def merge_into_toml(text: str, values: dict[str, Any], *, section: str = "defaul
     or the legacy ``[download]`` / ``[output]`` / ``[capture]`` tables) is
     updated where it lives — writing a second copy into ``[defaults]`` would
     lose to the legacy section whenever that section appears later in the file.
-    Remaining keys are appended to *section*.
+    Multi-line values are replaced in full, and a single-line value's trailing
+    comment survives. Remaining keys are appended to *section*.
     """
     lines = text.splitlines()
     rendered = {key: f"{key} = {format_toml_value(value)}" for key, value in values.items()}
     pending = dict(rendered)
+    replacements: list[tuple[int, int, str]] = []
 
     for name, start, end in _section_spans(lines):
         if name.lower() not in _FLATTEN_SECTIONS:
             continue
-        for index in range(start + 1, end):
+        index = start + 1
+        while index < end:
+            line = lines[index]
             for key in list(pending):
-                if re.match(rf"^\s*{re.escape(key)}\s*=", lines[index]):
-                    lines[index] = pending.pop(key)
-                    break
+                match = re.match(rf"^(\s*){re.escape(key)}\s*=", line)
+                if not match:
+                    continue
+                last = _value_end_line(lines, index, match.end() - 1)
+                comment = _trailing_comment(line, match.end()) if last == index else ""
+                replacements.append((index, last, pending.pop(key) + comment))
+                index = last
+                break
+            index += 1
+
+    # Apply bottom-up so earlier line indices remain valid.
+    for first, last, replacement in sorted(replacements, reverse=True):
+        lines[first : last + 1] = [replacement]
 
     if pending:
         _append_to_section(lines, section, [rendered[key] for key in values if key in pending])
