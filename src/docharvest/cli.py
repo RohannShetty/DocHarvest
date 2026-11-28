@@ -590,13 +590,13 @@ def cmd_config(args) -> int:
 def cmd_init(args) -> int:
     """Install the DocHarvest MCP server into a known client configuration."""
     from .installers import (
+        InstallError,
         ServerSpec,
+        apply,
         build_deeplink,
         get_client,
-        render_config,
-        target_path,
+        plan,
     )
-    from .storage.manager import atomic_write_text
 
     try:
         client = get_client(args.client)
@@ -608,38 +608,41 @@ def cmd_init(args) -> int:
         if spec.remote and not client.supports_remote:
             raise ValueError(f"{client.name} does not support remote MCP registrations")
 
-        path = target_path(client)
         if client.family == "deeplink":
             print(build_deeplink(client.deeplink_host or client.name, spec))
             return 0
         if client.family == "command":
             print(client.command_hint or "Run: docharvest mcp")
             return 0
-        if path is None:
-            raise ValueError(f"{client.name} has no writable configuration path")
 
-        existing = path.read_text(encoding="utf-8") if path.exists() else None
-        rendered = render_config(client, spec, existing, force=args.force)
+        prepared = plan(
+            client.name,
+            path=getattr(args, "path", None),
+            force=args.force,
+            workspace=True,
+            spec=spec,
+        )
         if args.dry_run:
-            print(f"Would write: {path}")
-            print(rendered, end="")
+            print(f"Would write: {prepared.path}")
+            print(prepared.rendered, end="")
             return 0
-        atomic_write_text(path, rendered)
-        print(f"Installed DocHarvest MCP config for {client.name}: {path}")
+        apply(prepared)
+        print(f"Installed DocHarvest MCP config for {client.name}: {prepared.path}")
         print("Server command: docharvest mcp")
         return 0
-    except (OSError, ValueError) as exc:
+    except (InstallError, OSError, ValueError) as exc:
         print(f"Cannot install MCP config: {exc}", file=sys.stderr)
         return 1
 
 
 def cmd_agent_init(args) -> int:
-    """MCP install for the JSON client family (``docharvest setup``).
+    """User-level MCP install (``docharvest setup``).
 
-    Dry-run by default; ``--apply`` writes. ``docharvest init`` already exists
-    with write-by-default semantics, so this spike does not reuse that name.
+    Dry-run by default; ``--apply`` writes. ``docharvest init`` installs into
+    a project/workspace path with write-by-default semantics, while ``setup``
+    resolves the client's OS-specific user-level config file.
     """
-    from .mcpinstall import InstallError, apply, detect, plan
+    from .installers import InstallError, apply, detect, plan
 
     if args.client == "auto":
         for client, path in detect().items():
@@ -657,8 +660,8 @@ def cmd_agent_init(args) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Would write: {prepared.path}")
     if not getattr(args, "apply", False):
+        print(f"Would write: {prepared.path}")
         print(prepared.rendered, end="")
         print("\nDry run: nothing written. Re-run with --apply to write.")
         return 0

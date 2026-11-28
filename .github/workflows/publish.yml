@@ -18,8 +18,8 @@ name: Publish to PyPI
 #
 # The published metadata comes from pyproject.toml [project.urls] + README.md, so
 # both must point at the DocHarvest repo/showcase before a release. 11.1.1 exists
-# to correct exactly that: earlier releases advertised the retired
-# `docharvest` slug and a GitHub Pages path that 404s.
+# to correct exactly that: earlier releases advertised a retired repository slug
+# and a GitHub Pages path that 404s.
 
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
         run: |
           uv venv .venv-smoke
           uv pip install --python .venv-smoke --no-cache dist/*.whl
-          .venv-smoke/bin/gitbook-dl --version
+          .venv-smoke/bin/docharvest --version
           uv run --no-project --python .venv-smoke/bin/python python -c "from docharvest.mcp import server; print('mcp server import OK')"
           uv run --no-project --python .venv-smoke/bin/python python -c "
           from importlib.metadata import requires

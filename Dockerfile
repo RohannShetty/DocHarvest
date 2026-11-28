@@ -13,6 +13,6 @@ COPY src/ ./src/
 # Regular (non-editable) install — images should not depend on live source mounts.
 RUN pip install --no-cache-dir .
 
-# MCP stdio transport — run as subprocess from host
-ENTRYPOINT ["gitbook-dl"]
+# MCP stdio transport - run as subprocess from host
+ENTRYPOINT ["docharvest"]
 CMD ["--help"]

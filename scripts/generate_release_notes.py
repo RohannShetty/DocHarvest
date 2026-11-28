@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Automated Release Notes & Cryptographic Checksum Generator for DocHarvest / GitBook Downloader.
+Automated Release Notes & Cryptographic Checksum Generator for DocHarvest.
 
 Features:
 1. Parses `CHANGELOG.md` for target release tag and extracts overview + categorized changes.
@@ -352,7 +352,7 @@ def build_release_markdown(
         out.append("# Linux / macOS integrity verification:")
         out.append("sha256sum -c SHA256SUMS.txt\n")
         out.append("# Windows PowerShell integrity verification:")
-        out.append("Get-FileHash -Algorithm SHA256 gitbook-dl-windows-latest.exe")
+        out.append("Get-FileHash -Algorithm SHA256 docharvest-windows-latest.exe")
         out.append("```\n")
 
     # Comparison Footer

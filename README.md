@@ -15,7 +15,7 @@
 [![Version: 11.6.0](https://img.shields.io/badge/version-11.6.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1001 passing](https://img.shields.io/badge/tests-1001%20passing%20(2026--11--13)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Tests: 1044 passing](https://img.shields.io/badge/tests-1044%20passing%20(2026--11--28)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash

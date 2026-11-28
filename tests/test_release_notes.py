@@ -233,17 +233,17 @@ def test_process_artifacts(tmp_path: Path):
     artifacts_dir = tmp_path / "artifacts"
     artifacts_dir.mkdir()
 
-    win_exe = artifacts_dir / "gitbook-dl-windows-latest.exe"
+    win_exe = artifacts_dir / "docharvest-windows-latest.exe"
     win_data = b"MOCK_WINDOWS_BINARY_CONTENT"
     win_exe.write_bytes(win_data)
     win_hash = hashlib.sha256(win_data).hexdigest()
 
-    linux_bin = artifacts_dir / "gitbook-dl-ubuntu-latest"
+    linux_bin = artifacts_dir / "docharvest-ubuntu-latest"
     linux_data = b"MOCK_LINUX_BINARY_CONTENT"
     linux_bin.write_bytes(linux_data)
     linux_hash = hashlib.sha256(linux_data).hexdigest()
 
-    mac_bin = artifacts_dir / "gitbook-dl-macos-latest"
+    mac_bin = artifacts_dir / "docharvest-macos-latest"
     mac_data = b"MOCK_MACOS_BINARY_CONTENT"
     mac_bin.write_bytes(mac_data)
     mac_hash = hashlib.sha256(mac_data).hexdigest()
@@ -260,19 +260,19 @@ def test_process_artifacts(tmp_path: Path):
     # Verify table rows
     assert len(table_rows) == 4  # 3 binaries + SHA256SUMS.txt row
     filenames = [r[0] for r in table_rows]
-    assert "gitbook-dl-windows-latest.exe" in filenames
-    assert "gitbook-dl-ubuntu-latest" in filenames
-    assert "gitbook-dl-macos-latest" in filenames
+    assert "docharvest-windows-latest.exe" in filenames
+    assert "docharvest-ubuntu-latest" in filenames
+    assert "docharvest-macos-latest" in filenames
     assert "SHA256SUMS.txt" in filenames
 
     # Verify platform classification
     row_dict = {r[0]: (r[1], r[3]) for r in table_rows}
-    assert row_dict["gitbook-dl-windows-latest.exe"][0] == "Windows x64"
-    assert row_dict["gitbook-dl-windows-latest.exe"][1] == win_hash
-    assert row_dict["gitbook-dl-ubuntu-latest"][0] == "Linux x64"
-    assert row_dict["gitbook-dl-ubuntu-latest"][1] == linux_hash
-    assert row_dict["gitbook-dl-macos-latest"][0] == "macOS (Apple Silicon / Intel)"
-    assert row_dict["gitbook-dl-macos-latest"][1] == mac_hash
+    assert row_dict["docharvest-windows-latest.exe"][0] == "Windows x64"
+    assert row_dict["docharvest-windows-latest.exe"][1] == win_hash
+    assert row_dict["docharvest-ubuntu-latest"][0] == "Linux x64"
+    assert row_dict["docharvest-ubuntu-latest"][1] == linux_hash
+    assert row_dict["docharvest-macos-latest"][0] == "macOS (Apple Silicon / Intel)"
+    assert row_dict["docharvest-macos-latest"][1] == mac_hash
     assert row_dict["SHA256SUMS.txt"][1] == "*(Verification Manifest)*"
 
 
@@ -299,7 +299,7 @@ def test_build_release_markdown_all_sections():
         "performance": ["- ⚡ Perf 1"],
     }
     table_rows = [
-        ("gitbook-dl-windows-latest.exe", "Windows x64", "24.5 MB", "a1b2c3d4"),
+        ("docharvest-windows-latest.exe", "Windows x64", "24.5 MB", "a1b2c3d4"),
         ("SHA256SUMS.txt", "All Platforms", "< 1 KB", "*(Verification Manifest)*"),
     ]
 
@@ -317,10 +317,10 @@ def test_build_release_markdown_all_sections():
     assert "### 🐛 Bug Fixes & Hardening" in doc
     assert "### ⚡ Performance & Architecture" in doc
     assert "### 📦 Downloadable Binaries & Verification Checksums" in doc
-    assert "| `gitbook-dl-windows-latest.exe` | Windows x64 | 24.5 MB | `a1b2c3d4` |" in doc
+    assert "| `docharvest-windows-latest.exe` | Windows x64 | 24.5 MB | `a1b2c3d4` |" in doc
     assert "| `SHA256SUMS.txt` | All Platforms | < 1 KB | *(Verification Manifest)* |" in doc
     assert "sha256sum -c SHA256SUMS.txt" in doc
-    assert "Get-FileHash -Algorithm SHA256 gitbook-dl-windows-latest.exe" in doc
+    assert "Get-FileHash -Algorithm SHA256 docharvest-windows-latest.exe" in doc
     assert "**Full Changelog**: https://github.com/RohannShetty/DocHarvest/compare/v9.0.0...v9.0.1" in doc
 
 
@@ -365,7 +365,7 @@ Overview text.
 
     artifacts_dir = tmp_path / "dist"
     artifacts_dir.mkdir()
-    (artifacts_dir / "gitbook-dl-windows-latest.exe").write_bytes(b"DATA")
+    (artifacts_dir / "docharvest-windows-latest.exe").write_bytes(b"DATA")
 
     notes = generate_notes(
         tag="v9.0.1",

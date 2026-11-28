@@ -127,7 +127,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P7: Unify MCP Installers, Fix Packaging/CI, and Remove Repo Bloat
 
-- [ ] **Depends on:** P3, P5, P6
+- [x] **Depends on:** P3, P5, P6
 - [ ] **Files:** `src/docharvest/installers.py`, `src/docharvest/mcpinstall.py` (delete), `build_exe.py`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, `scripts/generate_release_notes.py`, `brand/tokens.json`, `docs/lib/stats.ts`, `frontend/src/views/InAppDocsView.tsx`, `frontend/src/components/CommandMenu.tsx`, `tests/test_naming_drift.py`, `tests/test_version_drift.py`
 - [ ] **Change:**
   - Fold `mcpinstall.py`'s OS-aware `claude-desktop`/`cursor`/`windsurf` paths, `--dry-run`, JSON `--force` guard, and parse-back rollback into `installers.py`, delete `mcpinstall.py`, and point `docharvest init` and `docharvest setup` at the single implementation.

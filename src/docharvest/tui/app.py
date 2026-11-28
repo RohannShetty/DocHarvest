@@ -221,5 +221,5 @@ def _surface_widget(name: str):
 
 
 def run() -> None:
-    """Entry point used by `gitbook-dl` (bare) and `python -m …tui`."""
+    """Entry point used by `docharvest` (bare) and `python -m …tui`."""
     DocHarvestApp().run()

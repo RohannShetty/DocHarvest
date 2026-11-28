@@ -1,4 +1,4 @@
-"""Utility modules for GitBook Downloader v6."""
+"""Utility modules for DocHarvest v6."""
 
 from .retry import create_session, retry_get, TimeoutHTTPAdapter, DEFAULT_TIMEOUT
 from .config import load_config, merge_config, init_default_config, DEFAULTS

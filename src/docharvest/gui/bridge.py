@@ -905,7 +905,7 @@ class ApiBridge:
             else:
                 cwd_str = str(Path.cwd()).lower()
                 if "system32" in cwd_str or "syswow64" in cwd_str or "windows" in cwd_str:
-                    out_base = Path.home() / "Downloads" / "gitbook-exports"
+                    out_base = Path.home() / "Downloads" / "docharvest-exports"
                 else:
                     out_base = Path.cwd() / "exports"
 

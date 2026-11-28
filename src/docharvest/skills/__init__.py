@@ -1,7 +1,7 @@
 """Bundled agent skills shipped with DocHarvest.
 
 The canonical skill text lives inside the installed package so that
-``gitbook-dl skill install`` can put it in front of any agent harness,
+``docharvest skill install`` can put it in front of any agent harness,
 whatever directory layout that harness reads (``.agents/skills``,
 ``.claude/skills``, ``.cursor/skills``, ``.gemini/skills``,
 ``.github/skills``, ``.omp/skills`` …). Harnesses that read the packaged

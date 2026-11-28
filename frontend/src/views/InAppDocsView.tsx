@@ -107,7 +107,7 @@ export const InAppDocsView: React.FC = () => {
     },
     {
       id: "providers",
-      title: "8 Documentation Providers",
+      title: "8 Dedicated Providers + Generic Fallback",
       category: "Core Engine",
       icon: Layers,
       content: (

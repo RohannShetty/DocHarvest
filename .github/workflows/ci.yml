@@ -51,7 +51,7 @@ jobs:
 
     - uses: actions/setup-node@v4
       with:
-        node-version: "20"
+        node-version: "22"
         cache: npm
         cache-dependency-path: frontend/package-lock.json
 
@@ -66,6 +66,14 @@ jobs:
     - name: Typecheck the desktop GUI
       working-directory: frontend
       run: npm run typecheck
+
+    - name: Run frontend unit tests
+      working-directory: frontend
+      run: >-
+        node --experimental-strip-types --test
+        src/lib/__tests__/batch.test.mts
+        src/lib/__tests__/flow.test.mjs
+        src/views/CaptureStudio/__tests__/streaming.test.mts
 
     - name: Build the desktop GUI
       working-directory: frontend
@@ -96,6 +104,10 @@ jobs:
     - name: Lint the showcase
       working-directory: docs
       run: npm run lint
+
+    - name: Test the showcase
+      working-directory: docs
+      run: npm run test:run
 
   # The brand is generated from brand/tokens.json into three stylesheet/module
   # surfaces and seven drawn assets; these fail the moment someone hand-edits

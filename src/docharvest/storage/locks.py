@@ -127,7 +127,7 @@ class DomainLock:
                         pass
                     continue
                 raise LockHeldError(
-                    f"Another gitbook-dl run appears to be capturing "
+                    f"Another DocHarvest run appears to be capturing "
                     f"'{self.domain}' (lock: {self.path}). "
                     f"If this is wrong, delete the lock file or click Force Reset."
                 ) from None
