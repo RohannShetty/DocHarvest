@@ -56,16 +56,23 @@ class ApiBridge:
         # config locations; file-open/read calls may target these in addition
         # to the library base. Populated at runtime, never from client input.
         self._extra_roots: set[Path] = set()
+        # Guards shared bridge state touched from multiple threads: the
+        # ThreadingHTTPServer request threads, the capture worker thread, and
+        # the emit-drain thread. Protects _extra_roots, _last_run, and
+        # _event_listeners from concurrent reads/writes.
+        self._state_lock = threading.Lock()
 
     def add_event_listener(self, listener: Any) -> None:
         """Register a callback (func_name, data) for progress and completion events."""
-        if listener not in self._event_listeners:
-            self._event_listeners.append(listener)
+        with self._state_lock:
+            if listener not in self._event_listeners:
+                self._event_listeners.append(listener)
 
     def remove_event_listener(self, listener: Any) -> None:
         """Unregister a previously registered event listener."""
-        if listener in self._event_listeners:
-            self._event_listeners.remove(listener)
+        with self._state_lock:
+            if listener in self._event_listeners:
+                self._event_listeners.remove(listener)
 
     def start_emit_drain(self) -> None:
         """Start the queue-drain thread (call once after window is set)."""
@@ -102,7 +109,9 @@ class ApiBridge:
         Safe to call from any thread (worker or UI). Returns immediately;
         actual evaluate_js happens on the drain thread.
         """
-        for listener in list(self._event_listeners):
+        with self._state_lock:
+            listeners = list(self._event_listeners)
+        for listener in listeners:
             try:
                 listener(func_name, data)
             except Exception:
@@ -148,13 +157,10 @@ class ApiBridge:
             evidence = getattr(p, "evidence", "") or f"Matched {provider_name} rules"
 
             site_versions = ()
-            try:
-                if hasattr(p, "discover_urls"):
-                    urls = p.discover_urls(url)
-                    if urls:
-                        site_versions = detect_site_versions(urls)
-            except Exception:
-                pass
+            if hasattr(p, "discover_urls"):
+                urls = p.discover_urls(url, sess)
+                if urls:
+                    site_versions = detect_site_versions(urls)
 
             return {
                 "success": True,
@@ -304,7 +310,7 @@ class ApiBridge:
                         },
                     )
 
-                self._last_run = {
+                last_run = {
                     "url": url,
                     "provider": result.provider,
                     "pages_captured": result.pages_captured,
@@ -318,12 +324,14 @@ class ApiBridge:
                     "duration_s": round(duration, 2),
                     "stats": stats,
                 }
+                with self._state_lock:
+                    self._last_run = last_run
                 self._emit_to_js(
                     "onCaptureDone",
                     {
                         "success": result.pages_captured > 0,
                         "error": result.warnings[0] if (result.pages_captured == 0 and result.warnings) else None,
-                        "result": self._last_run,
+                        "result": last_run,
                         "pages_downloaded": result.pages_captured,
                         "stats": stats,
                     },
@@ -332,13 +340,15 @@ class ApiBridge:
                 duration = time.monotonic() - start_time
                 err_msg = str(exc)
                 is_cancelled = "aborted" in err_msg.lower() or "cancel" in err_msg.lower()
-                self._last_run = {
+                last_run = {
                     "url": url,
                     "error": err_msg,
                     "cancelled": is_cancelled,
                     "duration_s": round(duration, 2),
                     "stats": stats,
                 }
+                with self._state_lock:
+                    self._last_run = last_run
                 self._emit_to_js(
                     "onCaptureDone",
                     {
@@ -501,13 +511,31 @@ class ApiBridge:
     def _allowed_roots(self) -> list[Path]:
         """Roots that API-reachable file access is confined to.
 
-        The library base is the default. Export destinations are added when
-        the app writes them; config-file parents are included so the Settings
-        "open config folder" action works for the project config too.
+        The library base is the default. App-produced export artifacts are
+        added (as the exact produced file, never the whole user-supplied
+        output directory) when the app writes them; config-file parents are
+        included so the Settings "open config folder" action works for the
+        project config too.
         """
+        with self._state_lock:
+            extra = list(self._extra_roots)
         roots: list[Path] = [Path(self._storage.base)]
-        roots.extend(self._extra_roots)
+        roots.extend(extra)
         return roots
+
+    def _register_artifact(self, artifact: str | Path) -> None:
+        """Register an exact export artifact (file) as an allowed root.
+
+        Only the produced file — never its parent directory — is added, so a
+        client-supplied ``custom_path`` can never widen ``read_file`` /
+        ``open_file`` access to an arbitrary subtree.
+        """
+        try:
+            resolved = Path(artifact).resolve()
+        except OSError:
+            return
+        with self._state_lock:
+            self._extra_roots.add(resolved)
 
     def _is_config_target(self, path_like: str, *, allow_parent: bool) -> bool:
         """Whether *path_like* is one of the app's config files (or its dir).
@@ -846,6 +874,16 @@ class ApiBridge:
     ) -> dict[str, Any]:
         """Export documentation for *domain* to markdown bundle, PDF, or JSONL."""
         try:
+            # Validate inputs BEFORE touching the filesystem: an invalid
+            # domain or format must not create out_base or register roots.
+            domain = (domain or "").strip()
+            if not domain:
+                return {"success": False, "error": "Domain is required"}
+
+            fmt = (format_type or "").strip().lower()
+            if fmt not in ("md", "pdf", "jsonl"):
+                return {"success": False, "error": f"Unsupported format: {format_type}"}
+
             doc_dir = self._storage._domain_dir(domain)
             if not doc_dir.exists():
                 return {"success": False, "error": f"Domain {domain} not found in library."}
@@ -865,8 +903,6 @@ class ApiBridge:
                         book_path = doc_dir / "docs.md"
                         book_path.write_text("\n\n---\n\n".join(combined), encoding="utf-8")
 
-            fmt = (format_type or "md").lower().strip()
-
             # Output base determination
             if custom_path:
                 out_base = Path(custom_path)
@@ -878,17 +914,12 @@ class ApiBridge:
                     out_base = Path.cwd() / "exports"
 
             out_base.mkdir(parents=True, exist_ok=True)
-            # The app is about to write here; allow open_file/open_folder on
-            # the produced artifacts, which may live outside the library.
-            try:
-                self._extra_roots.add(Path(out_base).resolve())
-            except OSError:
-                pass
 
             if fmt == "md":
                 dest = out_base / f"{domain_to_path_name(domain)}-book.md"
                 if book_path.exists():
                     shutil.copy2(book_path, dest)
+                    self._register_artifact(dest)
                     return {"success": True, "path": str(dest), "format": "md"}
                 return {"success": False, "error": "Source documentation pages not found to build markdown"}
 
@@ -898,10 +929,7 @@ class ApiBridge:
                     return {"success": False, "error": "No markdown content found to convert to PDF"}
                 dest = out_base / f"{domain_to_path_name(domain)}-docs.pdf"
                 actual_path = export_to_pdf(book_path, dest)
-                try:
-                    self._extra_roots.add(Path(actual_path).resolve().parent)
-                except OSError:
-                    pass
+                self._register_artifact(actual_path)
                 return {"success": True, "path": str(actual_path), "format": "pdf"}
 
             elif fmt == "jsonl":
@@ -951,13 +979,14 @@ class ApiBridge:
                     for rec in records:
                         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
+                self._register_artifact(dest)
                 return {
                     "success": True,
                     "path": str(dest),
                     "count": len(records),
                     "format": "jsonl",
                 }
-            else:
+            else:  # pragma: no cover - guarded above
                 return {"success": False, "error": f"Unsupported format: {format_type}"}
         except Exception as exc:
             return {"success": False, "error": str(exc)}
@@ -966,7 +995,8 @@ class ApiBridge:
 
     def get_diagnostics(self) -> dict[str, Any]:
         """Return details of the last crawl run."""
-        return self._last_run or {}
+        with self._state_lock:
+            return dict(self._last_run) if self._last_run else {}
 
     def get_system_info(self) -> dict[str, Any]:
         """Return app metadata."""

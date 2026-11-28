@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 import queue
+import secrets
 import shutil
 import socketserver
 import subprocess
@@ -50,6 +51,44 @@ _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _MAX_DRAIN_BYTES = 64 * 1024
 _DRAIN_TIMEOUT_S = 2.0
 
+# Hard cap on POST /api/<method> request bodies. The bridge methods take
+# small JSON argument lists (capture options, search queries, config
+# values); a body larger than this is rejected before self.rfile is read,
+# so an attacker cannot exhaust memory or disk through the loopback RPC.
+_MAX_POST_BODY_BYTES = 1024 * 1024  # 1 MB
+
+# Explicit RPC allowlist: the only ApiBridge methods reachable over the
+# loopback HTTP server. Everything else — internal helpers (``_*``),
+# lifecycle methods like ``cleanup``, and future accidental additions —
+# is unreachable even if it exists as an attribute on the bridge object.
+# This replaces the old ``getattr(bridge, method_name)`` dynamic dispatch.
+_PUBLIC_API_METHODS = frozenset(
+    {
+        "detect",
+        "start_capture",
+        "cancel_capture",
+        "reset_capture",
+        "get_lock_status",
+        "list_library",
+        "get_library_doc",
+        "read_file",
+        "delete_domain",
+        "rename_domain",
+        "open_folder",
+        "open_file",
+        "search_docs",
+        "list_snapshots",
+        "diff_snapshots",
+        "get_doc_graph",
+        "get_diagnostics",
+        "get_system_info",
+        "is_render_available",
+        "export_doc",
+        "get_config",
+        "save_config",
+    }
+)
+
 # Origins of the intentional Vite dev-proxy workflow: the frontend dev server
 # (frontend/vite.config.ts proxies /api -> http://127.0.0.1:<port> with
 # changeOrigin, so the Host header stays correct while Origin stays :5173).
@@ -66,12 +105,17 @@ _SHIM_SCRIPT = """<script>
 (function() {
   if (!window.pywebview) {
     window.pywebview = {
+      token: %(token)s,
       api: new Proxy({}, {
         get: function(target, prop) {
           return async function(...args) {
+            var headers = { 'Content-Type': 'application/json' };
+            if (window.pywebview && window.pywebview.token) {
+              headers['X-DocHarvest-Token'] = window.pywebview.token;
+            }
             var resp = await fetch('/api/' + String(prop), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: headers,
               body: JSON.stringify(args)
             });
             if (!resp.ok) {
@@ -101,6 +145,16 @@ _SHIM_SCRIPT = """<script>
 })();
 </script>
 """
+
+
+def _shim_script(session_token: str) -> str:
+    """Render the PyWebView shim with the server's session token embedded.
+
+    The token lets the page authenticate native-style (non-browser) requests;
+    the server rejects POSTs that are neither same-origin nor carry a valid
+    token (see ``GuiRequestHandler._api_allowed``).
+    """
+    return _SHIM_SCRIPT % {"token": json.dumps(session_token)}
 
 
 def _split_host(host_header: str) -> tuple[str, int | None]:
@@ -382,9 +436,9 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             try:
                 html_text = index_path.read_text(encoding="utf-8", errors="replace")
                 if "</head>" in html_text:
-                    html_text = html_text.replace("</head>", f"{_SHIM_SCRIPT}\n</head>", 1)
+                    html_text = html_text.replace("</head>", f"{_shim_script(self.server.session_token)}\n</head>", 1)
                 else:
-                    html_text = f"{_SHIM_SCRIPT}\n{html_text}"
+                    html_text = f"{_shim_script(self.server.session_token)}\n{html_text}"
                 data = html_text.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -426,9 +480,9 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         if index_path.exists():
             html_text = index_path.read_text(encoding="utf-8", errors="replace")
             if "</head>" in html_text:
-                html_text = html_text.replace("</head>", f"{_SHIM_SCRIPT}\n</head>", 1)
+                html_text = html_text.replace("</head>", f"{_shim_script(self.server.session_token)}\n</head>", 1)
             else:
-                html_text = f"{_SHIM_SCRIPT}\n{html_text}"
+                html_text = f"{_shim_script(self.server.session_token)}\n{html_text}"
             data = html_text.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -452,13 +506,22 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         method_name = clean_path[5:].strip("/")
         bridge = self.server.bridge
 
-        if not hasattr(bridge, method_name) or method_name.startswith("_"):
+        if not method_name or method_name not in _PUBLIC_API_METHODS:
             self._drain_request_body()
             self._send_json(404, {"success": False, "error": f"API method '{method_name}' not found"})
             return
 
+        if not self._api_allowed():
+            self._drain_request_body()
+            self._send_json(403, {"success": False, "error": "Missing or invalid session token"})
+            return
+
         try:
             content_len = int(self.headers.get("Content-Length", 0))
+            if content_len < 0 or content_len > _MAX_POST_BODY_BYTES:
+                self._drain_request_body()
+                self._send_json(413, {"success": False, "error": "Request body too large"})
+                return
             body_bytes = self.rfile.read(content_len) if content_len > 0 else b"[]"
             args = json.loads(body_bytes.decode("utf-8")) if body_bytes else []
             if not isinstance(args, list):
@@ -473,6 +536,32 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, res)
         except Exception as exc:
             self._send_json(500, {"success": False, "error": str(exc)})
+
+    def _api_allowed(self) -> bool:
+        """Gate for POST /api/<method>: valid Origin OR valid session token.
+
+        ``_request_allowed`` already rejects foreign origins and bad Hosts;
+        this is the additional loopback-RPC layer. A browser page with a
+        valid Origin (same-origin or Vite dev proxy) is legitimate. Any other
+        caller — a native tool, curl, or a malicious local process — supplies
+        no Origin and must instead prove knowledge of the per-process session
+        token that is only embedded in the served HTML and held by the bridge
+        owner.
+        """
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin:
+            # A browser request must come from an allowed origin (same-origin
+            # or the intentional Vite dev proxy); opaque/null is foreign.
+            if origin == "null":
+                return False
+            return origin in self._allowed_origins()
+        token = self.headers.get("X-DocHarvest-Token", "")
+        if not token:
+            return False
+        expected = getattr(self.server, "session_token", "")
+        if not expected:
+            return False
+        return secrets.compare_digest(token, expected)
 
     def _send_json(self, status: int, data: Any) -> None:
         try:
@@ -500,6 +589,10 @@ class GuiServer(ThreadingHTTPServer):
         self.web_dir = web_dir
         self.bridge = bridge
         self.shutting_down = False
+        # Per-process session token embedded in the served HTML; POST /api
+        # requests that are not same-origin must present it (see
+        # GuiRequestHandler._api_allowed).
+        self.session_token = secrets.token_urlsafe(32)
         self._clients_lock = threading.Lock()
         self._sse_clients: list[queue.Queue[dict[str, Any]]] = []
 
