@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { 
   FileUp, 
   FileText, 
@@ -31,6 +31,17 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
   const [showCustomPath, setShowCustomPath] = useState<boolean>(false)
   const [exporting, setExporting] = useState<boolean>(false)
   const [lastExport, setLastExport] = useState<any>(null)
+
+  // Sync the selected domain when the library loads asynchronously or the
+  // parent navigates in with an explicit domain (Capture Studio banner or the
+  // Library view's per-item export button).
+  useEffect(() => {
+    if (defaultDomain && library.some((item) => item.domain === defaultDomain)) {
+      setDomain(defaultDomain)
+    } else if (library.length > 0) {
+      setDomain((cur) => cur || library[0].domain)
+    }
+  }, [library, defaultDomain])
 
   const handleExport = async () => {
     if (!domain) {

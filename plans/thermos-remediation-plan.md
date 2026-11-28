@@ -41,7 +41,7 @@ Goal: fix the broken, fragile, and bloated subsystems found in the `/thermos` au
 
 ## P2: Fix GUI Capture Studio Batch Queue, Dismiss, and View State Sync
 
-- [ ] **Depends on:** None
+- [x] **Depends on:** None
 - [ ] **Files:** `frontend/src/views/CaptureStudio/index.tsx`, `frontend/src/views/CaptureStudio/hooks/useCaptureStream.ts`, `frontend/src/views/CaptureStudio/hooks/useBatchQueue.ts`, `frontend/src/views/CaptureStudio/components/CompletionBanner.tsx`, `frontend/src/App.tsx`, `frontend/src/views/DiffView.tsx`, `frontend/src/views/ExportView.tsx`, `frontend/src/views/LibraryView.tsx`
 - [ ] **Change:**
   - Unify `useCaptureStream` and `useBatchQueue` so `BatchController` receives `markComplete(data)` on completion instead of passing `batchControllerRef: undefined`.

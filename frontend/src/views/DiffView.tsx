@@ -23,12 +23,23 @@ import { initMermaid, loadMermaid } from "@/components/MarkdownViewer"
 
 interface DiffViewProps {
   library: any[]
+  selectedDomain?: string
   onOpenDocReader?: (domain: string) => void
 }
 
-export const DiffView: React.FC<DiffViewProps> = ({ library, onOpenDocReader }) => {
+export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: selectedDomainProp, onOpenDocReader }) => {
   const [activeSubTab, setActiveSubTab] = useState<"graph" | "diff">("graph")
-  const [selectedDomain, setSelectedDomain] = useState<string>(library[0]?.domain || "")
+  const [selectedDomain, setSelectedDomain] = useState<string>(library[0]?.domain || selectedDomainProp || "")
+
+  // Sync selectedDomain when the library loads asynchronously or the parent
+  // navigates in with an explicit domain (Capture Studio "Graph & Diff").
+  useEffect(() => {
+    if (selectedDomainProp && library.some((item) => item.domain === selectedDomainProp)) {
+      setSelectedDomain(selectedDomainProp)
+    } else if (library.length > 0 && !library.some((item) => item.domain === selectedDomain)) {
+      setSelectedDomain(library[0].domain)
+    }
+  }, [library, selectedDomainProp, selectedDomain])
 
   // ── Version Diff State ────────────────────────────────────────────────
   const [v1, setV1] = useState<string>("")
@@ -83,11 +94,36 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, onOpenDocReader }) 
     if (nodes.length === 0) return ""
 
     const lines: string[] = ["graph TD"]
-    const sanitize = (s: string) => s.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 20)
 
+    // Collision-free Mermaid node ids. Sanitizing to a fixed 20-char prefix
+    // fused distinct full ids ("GET_/api/v1/users" vs "GET_/api/v1/users_list")
+    // into one node. Instead, map each full id to a short sanitized base and,
+    // when the base collides with an already-emitted id, append a short hash
+    // of the full id to disambiguate.
+    const shortIds = new Map<string, string>()
+    const shortForFullId = (full: string): string => {
+      const base = (full || "node")
+        .replace(/[^a-zA-Z0-9_]/g, "_")
+        .slice(0, 20)
+      let candidate = base || "node"
+      for (let i = 1; shortIds.has(candidate) && shortIds.get(candidate) !== full; i++) {
+        let h = 0
+        for (const ch of full) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+        candidate = `${base.slice(0, 20 - 7)}_${(h % 999999).toString(36).padStart(6, "0")}${i}`
+      }
+      shortIds.set(candidate, full)
+      return candidate
+    }
+
+    // Mermaid labels inside ["..."] must not contain stray brackets/quotes.
+    const escapeLabel = (s: string) =>
+      String(s).replace(/["\\]/g, "'").replace(/\[/g, "(").replace(/\]/g, ")").slice(0, 28)
+
+    const renderedNodes = new Set<string>()
     nodes.forEach((n: any) => {
-      const nid = sanitize(n.id || n.label)
-      const lbl = (n.label || n.id).replace(/["()]/g, "'").slice(0, 28)
+      const nid = shortForFullId(String(n.id || n.label))
+      renderedNodes.add(nid)
+      const lbl = escapeLabel(n.label || n.id)
       if (n.type === "endpoint") {
         lines.push(`  ${nid}["⚡ ${lbl}"]:::endpoint`)
       } else if (n.type === "heading") {
@@ -97,21 +133,19 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, onOpenDocReader }) 
       }
     })
 
-    if (edges.length > 0) {
-      edges.forEach((e: any) => {
-        const src = sanitize(e.source)
-        const tgt = sanitize(e.target)
-        const rel = e.relation || "links"
-        lines.push(`  ${src} -->|${rel}| ${tgt}`)
-      })
-    } else {
-      // Connect sequential nodes if no explicit edges
-      for (let i = 0; i < nodes.length - 1; i++) {
-        const src = sanitize(nodes[i].id || nodes[i].label)
-        const tgt = sanitize(nodes[i+1].id || nodes[i+1].label)
-        lines.push(`  ${src} -.->|contains| ${tgt}`)
-      }
-    }
+    // Render only real edges whose endpoints are both present in the diagram.
+    // graph.query() now returns matched edges; no fabricated `-.->|contains|`
+    // fallback chains are drawn.
+    edges.forEach((e: any) => {
+      const srcID = String(e.source || "")
+      const tgtID = String(e.target || "")
+      if (!srcID || !tgtID) return
+      const src = shortForFullId(srcID)
+      const tgt = shortForFullId(tgtID)
+      if (!renderedNodes.has(src) || !renderedNodes.has(tgt)) return
+      const rel = String(e.relation || "links").replace(/["\\]/g, "'")
+      lines.push(`  ${src} -->|${rel}| ${tgt}`)
+    })
 
     // One amber accent per diagram (endpoints); everything else sits on the
     // neutral sheet palette. Colours come from the live brand tokens.
@@ -253,7 +287,7 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, onOpenDocReader }) 
             >
               {library.map((item) => (
                 <option key={item.domain} value={item.domain}>
-                  {item.domain} ({item.pages || item.pages_count || 0} pages · {item.snapshot_count || item.snapshots?.length || 1} v)
+                  {item.domain} ({item.pages || item.pages_count || 0} pages · {item.snapshot_count ?? item.snapshots?.length ?? 0} v)
                 </option>
               ))}
             </select>

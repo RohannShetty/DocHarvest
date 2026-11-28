@@ -130,11 +130,27 @@ class DocGraph:
                 "connected_entities": neighbors[:5],
             })
 
+        # Real matched edges, restricted to the returned subgraph: an edge is
+        # included only when BOTH endpoints are among the matched nodes, so
+        # consumers can render an accurate topology instead of fabricating
+        # placeholder links between ranked matches.
+        matched_ids = {r["id"] for r in graph_results}
+        matched_edges = [
+            {
+                "source": e.source_id,
+                "target": e.target_id,
+                "relation": e.relation,
+            }
+            for e in self.edges
+            if e.source_id in matched_ids and e.target_id in matched_ids
+        ]
+
         return {
             "domain": self.domain,
             "query": query_text,
             "matches_count": len(graph_results),
             "results": graph_results,
+            "edges": matched_edges,
         }
 
     def get_related_concepts(self, concept: str) -> Dict[str, Any]:

@@ -415,7 +415,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 truncate">
                       <Layers className="h-3.5 w-3.5 text-muted-foreground/70" strokeWidth={1.5} />
-                      <span className="font-mono tabular-nums">{item.snapshot_count || item.snapshots?.length || 1} Snapshots</span>
+                      <span className="font-mono tabular-nums">{item.snapshot_count ?? item.snapshots?.length ?? 0} Snapshots</span>
                     </div>
                     <div className="col-span-2 flex items-center gap-1.5 truncate text-xs text-muted-foreground/80">
                       <Calendar className="h-3.5 w-3.5 text-muted-foreground/70" strokeWidth={1.5} />

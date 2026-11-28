@@ -14,6 +14,8 @@ export interface UseBatchQueueOptions {
   onResetTelemetry: () => void
   capturingRef: React.MutableRefObject<boolean>
   timerRef: React.MutableRefObject<ReturnType<typeof setInterval> | null>
+  /** Shared with useCaptureStream so onCaptureDone forwards markComplete. */
+  batchControllerRef?: React.MutableRefObject<BatchController>
 }
 
 export function useBatchQueue(options: UseBatchQueueOptions) {
@@ -27,6 +29,7 @@ export function useBatchQueue(options: UseBatchQueueOptions) {
     onResetTelemetry,
     capturingRef,
     timerRef,
+    batchControllerRef: externalControllerRef,
   } = options
 
   const [batchUrls, setBatchUrls] = useState<string[]>([])
@@ -34,7 +37,11 @@ export function useBatchQueue(options: UseBatchQueueOptions) {
   const [batchRunning, setBatchRunning] = useState<boolean>(false)
   const [batchIndex, setBatchIndex] = useState<number>(0)
 
-  const batchControllerRef = useRef<BatchController>(new BatchController())
+  // Always create the fallback ref (hooks order must be stable); use the
+  // caller-supplied shared controller when present so useCaptureStream can
+  // forward onCaptureDone -> markComplete into the same instance.
+  const ownControllerRef = useRef<BatchController>(new BatchController())
+  const batchControllerRef = externalControllerRef ?? ownControllerRef
   const batchRunningRef = useRef<boolean>(false)
   const batchCancelRef = useRef<boolean>(false)
 
