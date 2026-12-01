@@ -55,8 +55,10 @@ jobs:
           uv run --no-project --python .venv-smoke/bin/python python -c "from docharvest.mcp import server; print('mcp server import OK')"
           uv run --no-project --python .venv-smoke/bin/python python -c "
           from importlib.metadata import requires
-          deps = requires('docharvest')
-          assert any(d.startswith('mcp>=') and 'extra' not in d for d in deps), 'mcp must be a base dependency'
+          deps = requires('docharvest') or []
+          # Packaged metadata normalizes specifier order (mcp<3.0.0,>=1.2.0),
+          # so match the distribution name, not a literal 'mcp>=' prefix.
+          assert any(d.startswith('mcp') and 'extra ==' not in d for d in deps), 'mcp must be a base dependency'
           print('mcp present in base dependencies OK')"
 
       - uses: actions/upload-artifact@v4
