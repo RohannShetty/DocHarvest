@@ -133,20 +133,26 @@ def test_parse_and_categorize_explicit_subheadings():
 ### Fixed
 - Dead-process PID lock recovery.
 - Memory leak on large sitemap crawl.
+- Export path confinement.
 
 ### Performance
 - Zero-copy stream buffer.
 - Async thread pool scaling.
+
+### Removed
+- Legacy gallery bundle.
 """
     categories = parse_and_categorize_changelog(raw_section)
 
     assert "Version overview summary paragraph." in categories["summary"]
     assert len(categories["features"]) == 2
     assert any("Native PDF export engine." in item for item in categories["features"])
-    assert len(categories["fixes"]) == 2
+    assert len(categories["fixes"]) == 3
     assert any("Dead-process PID lock recovery." in item for item in categories["fixes"])
-    assert len(categories["performance"]) == 2
+    assert any("Export path confinement." in item for item in categories["fixes"])
+    assert len(categories["performance"]) == 3
     assert any("Zero-copy stream buffer." in item for item in categories["performance"])
+    assert any("Legacy gallery bundle." in item for item in categories["performance"])
 
 
 def test_parse_and_categorize_emoji_bullets():

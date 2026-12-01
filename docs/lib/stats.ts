@@ -37,8 +37,8 @@ export const STATS = {
   testsPassing: 1044,
   testsFailing: 0,
   testsSkipped: 1,
-  suiteSeconds: 158.34,
-  statsUpdated: '2026-11-28',
+  suiteSeconds: 163.35,
+  statsUpdated: '2026-12-01',
 
   // ── Reference capture (docs/SEO_GUIDE.md §3) ─────────────────────────
   pagesCaptured: 470,

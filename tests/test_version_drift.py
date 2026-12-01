@@ -1,7 +1,7 @@
 """Version drift regression.
 
 Single source of truth for DocHarvest's version: ``CANONICAL_VERSION`` below
-(currently ``11.6.0``).
+(currently ``11.6.1``).
 
 This test fails if any of the canonical reference files drift from that value.
 The list below is curated (not a grep over the whole tree) so that:
@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL_VERSION = "11.6.0"
+CANONICAL_VERSION = "11.6.1"
 
 
 # Files where the value MUST literally equal CANONICAL_VERSION (not just
