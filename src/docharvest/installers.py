@@ -1,18 +1,26 @@
-"""MCP client configuration writers and deeplink generators.
+"""MCP client configuration writers, install planning, and deeplinks.
 
 The installer deliberately models configuration *families* rather than making
 one bespoke writer per client.  Client paths and root keys stay in a small,
 reviewable table so an unsupported or unverified client fails closed.
+
+``docharvest init`` and ``docharvest setup`` both go through :func:`plan` and
+:func:`apply` here; ``setup`` additionally maps OS-specific user-level paths
+(Claude Desktop on Windows/macOS, Cursor, Windsurf) through :func:`client_path`.
 """
 from __future__ import annotations
 
 import base64
 import json
+import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 from urllib.parse import quote
+
+from .storage.manager import atomic_write_text
 
 
 @dataclass(frozen=True)
@@ -48,6 +56,7 @@ _CLIENTS: dict[str, ClientSpec] = {
     "cursor": ClientSpec("cursor", "json", (".cursor/mcp.json",)),
     "cursor-cli": ClientSpec("cursor-cli", "json", (".cursor/mcp.json",)),
     "vscode": ClientSpec("vscode", "json", (".vscode/mcp.json",), key="servers"),
+    "windsurf": ClientSpec("windsurf", "json", ("~/.codeium/windsurf/mcp_config.json",)),
     "copilot-cli": ClientSpec("copilot-cli", "json", ("~/.copilot/mcp-config.json",)),
     "qwen-code": ClientSpec("qwen-code", "json", ("~/.qwen/settings.json",)),
     "zoo-code": ClientSpec("zoo-code", "json", (".roo/mcp.json",)),
@@ -103,10 +112,14 @@ def get_client(name: str) -> ClientSpec:
         raise ValueError(f"Unsupported MCP client {name!r}. Choose one of: {choices}") from exc
 
 
-def _local_payload(spec: ServerSpec) -> dict[str, object]:
+def _local_payload(client: ClientSpec, spec: ServerSpec) -> dict[str, object]:
     if spec.remote:
         raise ValueError("A remote ServerSpec cannot be rendered as a local config")
-    payload: dict[str, object] = {"command": spec.command}
+    payload: dict[str, object] = {}
+    if client.name == "vscode":
+        # VS Code requires an explicit transport discriminator.
+        payload["type"] = "stdio"
+    payload["command"] = spec.command
     if spec.args:
         payload["args"] = list(spec.args)
     if spec.env:
@@ -124,10 +137,10 @@ def _a_prime_payload(spec: ServerSpec) -> dict[str, object]:
     return payload
 
 
-def _standard_payload(spec: ServerSpec) -> dict[str, object]:
+def _standard_payload(client: ClientSpec, spec: ServerSpec) -> dict[str, object]:
     if spec.remote:
         return {"url": spec.url}
-    return _local_payload(spec)
+    return _local_payload(client, spec)
 
 
 def _strip_jsonc(text: str) -> str:
@@ -149,12 +162,25 @@ def _parse_json(text: str, *, jsonc: bool = False) -> dict[str, object]:
     return value
 
 
-def _render_json(client: ClientSpec, spec: ServerSpec, existing: str | None) -> str:
+def _render_json(
+    client: ClientSpec,
+    spec: ServerSpec,
+    existing: str | None,
+    *,
+    force: bool = False,
+) -> str:
     data = _parse_json(existing or "", jsonc=client.family == "a_prime")
     root = data.setdefault(client.key, {})
     if not isinstance(root, dict):
         raise ValueError(f"Configuration key {client.key!r} must contain an object")
-    root["docharvest"] = _a_prime_payload(spec) if client.family == "a_prime" else _standard_payload(spec)
+    if "docharvest" in root and not force:
+        raise ValueError(
+            "docharvest is already registered in this configuration; "
+            "use --force to replace the existing entry"
+        )
+    root["docharvest"] = (
+        _a_prime_payload(spec) if client.family == "a_prime" else _standard_payload(client, spec)
+    )
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -236,7 +262,7 @@ def render_config(
 ) -> str:
     """Render a merged client config without touching the filesystem."""
     if client.family in {"json", "a_prime"}:
-        return _render_json(client, spec, existing)
+        return _render_json(client, spec, existing, force=force)
     if client.family == "toml":
         return _render_toml(client, spec, existing, force=force)
     if client.family == "yaml":
@@ -271,3 +297,205 @@ def target_path(client: ClientSpec, *, cwd: Path | None = None) -> Path | None:
     base = (cwd or Path.cwd()).resolve()
     candidate = Path(client.paths[0]).expanduser()
     return candidate if candidate.is_absolute() else base / candidate
+
+
+# ── One-command installer (folded from mcpinstall.py) ───────────────────
+
+
+class InstallError(RuntimeError):
+    """A reversible, user-facing installer failure."""
+
+
+#: JSON family supported by ``docharvest setup``.
+FAMILY_A_CLIENTS = ("claude-code", "claude-desktop", "cursor", "vscode", "windsurf")
+
+
+def _platform_name(platform: str | None = None) -> str:
+    if platform:
+        return platform
+    if os.name == "nt":
+        return "windows"
+    if sys.platform == "darwin":
+        return "darwin"
+    return "linux"
+
+
+def _home(home: str | Path | None = None) -> Path:
+    return Path(home).expanduser() if home is not None else Path.home()
+
+
+def client_path(
+    client: str,
+    *,
+    home: str | Path | None = None,
+    cwd: str | Path | None = None,
+    platform: str | None = None,
+) -> Path:
+    """OS-aware config path for a supported client (user-level install).
+
+    Windows Claude Desktop uses ``%APPDATA%\\Claude``, macOS uses
+    ``~/Library/Application Support/Claude``; VS Code is workspace-scoped.
+    """
+    client = client.strip().lower()
+    if client not in FAMILY_A_CLIENTS:
+        raise InstallError(
+            f"{client!r} is not in the setup family. Supported: "
+            + ", ".join(FAMILY_A_CLIENTS)
+        )
+    home_path = _home(home)
+    cwd_path = Path(cwd).expanduser() if cwd is not None else Path.cwd()
+    plat = _platform_name(platform)
+
+    if client == "claude-code":
+        return home_path / ".claude.json"
+    if client == "claude-desktop":
+        if plat == "windows":
+            appdata = Path(os.environ.get("APPDATA") or home_path / "AppData" / "Roaming")
+            return appdata / "Claude" / "claude_desktop_config.json"
+        if plat == "darwin":
+            return (
+                home_path
+                / "Library"
+                / "Application Support"
+                / "Claude"
+                / "claude_desktop_config.json"
+            )
+        return home_path / ".config" / "Claude" / "claude_desktop_config.json"
+    if client == "cursor":
+        return home_path / ".cursor" / "mcp.json"
+    if client == "windsurf":
+        return home_path / ".codeium" / "windsurf" / "mcp_config.json"
+    # vscode: workspace-scoped by convention.
+    return cwd_path / ".vscode" / "mcp.json"
+
+
+def payload(client: str) -> dict[str, object]:
+    """The local ``mcpServers`` entry written for one client."""
+    return _standard_payload(get_client(client), ServerSpec())
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A rendered, not-yet-written configuration change."""
+
+    client: str
+    path: Path
+    existing: str | None
+    rendered: str
+    spec: ServerSpec = field(default_factory=ServerSpec)
+
+    @property
+    def changed(self) -> bool:
+        return self.existing != self.rendered
+
+    @property
+    def key(self) -> str:
+        return get_client(self.client).key
+
+
+def _parse_install_config(text: str, path: Path) -> dict:
+    if not text.strip():
+        return {}
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise InstallError(
+            f"Existing configuration {path} is not valid JSON ({exc}); "
+            "leaving it untouched."
+        ) from exc
+    if not isinstance(value, dict):
+        raise InstallError(f"Configuration root in {path} must be an object.")
+    return value
+
+
+def plan(
+    client: str,
+    *,
+    path: str | Path | None = None,
+    force: bool = False,
+    home: str | Path | None = None,
+    cwd: str | Path | None = None,
+    platform: str | None = None,
+    workspace: bool = False,
+    spec: ServerSpec | None = None,
+) -> Plan:
+    """Compute the merge without touching the filesystem."""
+    client = client.strip().lower()
+    spec = spec or ServerSpec()
+    client_spec = get_client(client)
+    if workspace:
+        if client_spec.name == "claude-desktop":
+            # Claude Desktop has no project-scoped config; its static table
+            # path is Unix-only, so use the OS-aware resolver even when the
+            # caller asked for a workspace install.
+            target = client_path(client, home=home, cwd=cwd, platform=platform)
+        else:
+            target = target_path(client_spec, cwd=Path(cwd) if cwd is not None else None)
+            if target is None:
+                raise InstallError(f"{client} has no writable configuration path")
+    elif path is not None:
+        target = Path(path)
+    else:
+        target = client_path(client, home=home, cwd=cwd, platform=platform)
+
+    existing = target.read_text(encoding="utf-8") if target.exists() else None
+    try:
+        rendered = render_config(client_spec, spec, existing, force=force)
+    except ValueError as exc:
+        raise InstallError(str(exc)) from exc
+    return Plan(client=client, path=target, existing=existing, rendered=rendered, spec=spec)
+
+
+def verify(path: Path, client: str) -> None:
+    """Re-read *path* and assert the entry round-trips."""
+    client_name = client.strip().lower()
+    spec = get_client(client_name)
+    data = _parse_install_config(path.read_text(encoding="utf-8"), path)
+    entry = data.get(spec.key, {}).get("docharvest")
+    if not isinstance(entry, dict):
+        raise InstallError("Verification failed: docharvest entry missing after write.")
+    if entry.get("url"):
+        return
+    if spec.family == "a_prime":
+        command = entry.get("command")
+        if not isinstance(command, list) or command[:2] != ["docharvest", "mcp"]:
+            raise InstallError("Verification failed: unexpected command after write.")
+        return
+    if entry.get("command") != "docharvest":
+        raise InstallError("Verification failed: unexpected command after write.")
+    if list(entry.get("args") or []) != ["mcp"]:
+        raise InstallError("Verification failed: unexpected args after write.")
+
+
+def apply(plan: Plan) -> None:
+    """Write atomically, verify JSON, and restore the original bytes on failure."""
+    backup = plan.path.read_bytes() if plan.path.exists() else None
+    atomic_write_text(plan.path, plan.rendered)
+    client = get_client(plan.client)
+    if client.family not in {"json", "a_prime"}:
+        return
+    try:
+        verify(plan.path, plan.client)
+    except Exception:
+        if backup is None:
+            try:
+                plan.path.unlink()
+            except OSError:
+                pass
+        else:
+            atomic_write_text(plan.path, backup.decode("utf-8"))
+        raise
+
+
+def detect(
+    *, home: str | Path | None = None, cwd: str | Path | None = None
+) -> dict[str, Path | None]:
+    """Report-only detection: existing config paths for the setup family."""
+    found: dict[str, Path | None] = {}
+    for client in FAMILY_A_CLIENTS:
+        try:
+            candidate = client_path(client, home=home, cwd=cwd)
+        except InstallError:
+            candidate = None
+        found[client] = candidate if candidate and candidate.exists() else None
+    return found

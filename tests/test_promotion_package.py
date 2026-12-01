@@ -12,7 +12,6 @@ def test_promotion_package_is_sourced_and_owner_run() -> None:
     text = (ROOT / "docs" / "PROMOTION_PACKAGE.md").read_text(encoding="utf-8")
 
     assert "checkout-only" in text
-    assert "GROWTH_AUDIT.md" in text
     assert "https://github.com/upstash/context7" in text
     assert "uv run python benchmarks/run.py" in text
     assert "owner-run" in text.lower()

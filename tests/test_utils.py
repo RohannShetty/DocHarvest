@@ -167,10 +167,10 @@ class TestConfigDefaults:
     """Tests for DEFAULTS dict."""
 
     def test_workers(self):
-        assert DEFAULTS["workers"] == 5
+        assert DEFAULTS["workers"] == 8
 
     def test_timeout(self):
-        assert DEFAULTS["timeout"] == 20
+        assert DEFAULTS["timeout"] == 20.0
 
     def test_retry_attempts(self):
         assert DEFAULTS["retry_attempts"] == 3

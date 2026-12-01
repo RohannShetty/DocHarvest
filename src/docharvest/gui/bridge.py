@@ -56,16 +56,23 @@ class ApiBridge:
         # config locations; file-open/read calls may target these in addition
         # to the library base. Populated at runtime, never from client input.
         self._extra_roots: set[Path] = set()
+        # Guards shared bridge state touched from multiple threads: the
+        # ThreadingHTTPServer request threads, the capture worker thread, and
+        # the emit-drain thread. Protects _extra_roots, _last_run, and
+        # _event_listeners from concurrent reads/writes.
+        self._state_lock = threading.Lock()
 
     def add_event_listener(self, listener: Any) -> None:
         """Register a callback (func_name, data) for progress and completion events."""
-        if listener not in self._event_listeners:
-            self._event_listeners.append(listener)
+        with self._state_lock:
+            if listener not in self._event_listeners:
+                self._event_listeners.append(listener)
 
     def remove_event_listener(self, listener: Any) -> None:
         """Unregister a previously registered event listener."""
-        if listener in self._event_listeners:
-            self._event_listeners.remove(listener)
+        with self._state_lock:
+            if listener in self._event_listeners:
+                self._event_listeners.remove(listener)
 
     def start_emit_drain(self) -> None:
         """Start the queue-drain thread (call once after window is set)."""
@@ -102,7 +109,9 @@ class ApiBridge:
         Safe to call from any thread (worker or UI). Returns immediately;
         actual evaluate_js happens on the drain thread.
         """
-        for listener in list(self._event_listeners):
+        with self._state_lock:
+            listeners = list(self._event_listeners)
+        for listener in listeners:
             try:
                 listener(func_name, data)
             except Exception:
@@ -148,13 +157,10 @@ class ApiBridge:
             evidence = getattr(p, "evidence", "") or f"Matched {provider_name} rules"
 
             site_versions = ()
-            try:
-                if hasattr(p, "discover_urls"):
-                    urls = p.discover_urls(url)
-                    if urls:
-                        site_versions = detect_site_versions(urls)
-            except Exception:
-                pass
+            if hasattr(p, "discover_urls"):
+                urls = p.discover_urls(url, sess)
+                if urls:
+                    site_versions = detect_site_versions(urls)
 
             return {
                 "success": True,
@@ -216,11 +222,15 @@ class ApiBridge:
             except (ValueError, TypeError):
                 max_pages = None
 
-        workers = int(options.get("workers", 5) or 5)
-        timeout = float(options.get("timeout", 15.0) or 15.0)
+        from ..utils.config import CAPTURE_DEFAULTS
+
+        workers = int(options.get("workers", CAPTURE_DEFAULTS["workers"]) or CAPTURE_DEFAULTS["workers"])
+        timeout = float(options.get("timeout", CAPTURE_DEFAULTS["timeout"]) or CAPTURE_DEFAULTS["timeout"])
         snapshot = bool(options.get("snapshot", True))
         render = bool(options.get("render", False))
 
+        # The GUI defaults to library-only output (a deliberate safety choice:
+        # never dump into the process CWD), unlike the CLI/capture default.
         output_mode = str(options.get("output_mode", "library") or "library")
         if output_mode not in ("library", "both", "local"):
             output_mode = "library"
@@ -255,7 +265,12 @@ class ApiBridge:
             stats = {"discovered": 0, "downloaded": 0, "failed": 0}
 
             def on_progress(event: ProgressEvent):
-                if self._cancel_event.is_set() or self._cancel_requested:
+                # `written` is the post-persistence event: the artifacts are
+                # already on disk, so raising an abort here would report a
+                # failure after a successful write. Only cancel before that.
+                if event.kind != "written" and (
+                    self._cancel_event.is_set() or self._cancel_requested
+                ):
                     raise RuntimeError("Capture aborted by user")
                 kind = event.kind
                 if kind == "discovered":
@@ -304,7 +319,7 @@ class ApiBridge:
                         },
                     )
 
-                self._last_run = {
+                last_run = {
                     "url": url,
                     "provider": result.provider,
                     "pages_captured": result.pages_captured,
@@ -318,12 +333,14 @@ class ApiBridge:
                     "duration_s": round(duration, 2),
                     "stats": stats,
                 }
+                with self._state_lock:
+                    self._last_run = last_run
                 self._emit_to_js(
                     "onCaptureDone",
                     {
                         "success": result.pages_captured > 0,
                         "error": result.warnings[0] if (result.pages_captured == 0 and result.warnings) else None,
-                        "result": self._last_run,
+                        "result": last_run,
                         "pages_downloaded": result.pages_captured,
                         "stats": stats,
                     },
@@ -332,13 +349,15 @@ class ApiBridge:
                 duration = time.monotonic() - start_time
                 err_msg = str(exc)
                 is_cancelled = "aborted" in err_msg.lower() or "cancel" in err_msg.lower()
-                self._last_run = {
+                last_run = {
                     "url": url,
                     "error": err_msg,
                     "cancelled": is_cancelled,
                     "duration_s": round(duration, 2),
                     "stats": stats,
                 }
+                with self._state_lock:
+                    self._last_run = last_run
                 self._emit_to_js(
                     "onCaptureDone",
                     {
@@ -501,13 +520,31 @@ class ApiBridge:
     def _allowed_roots(self) -> list[Path]:
         """Roots that API-reachable file access is confined to.
 
-        The library base is the default. Export destinations are added when
-        the app writes them; config-file parents are included so the Settings
-        "open config folder" action works for the project config too.
+        The library base is the default. App-produced export artifacts are
+        added (as the exact produced file, never the whole user-supplied
+        output directory) when the app writes them; config-file parents are
+        included so the Settings "open config folder" action works for the
+        project config too.
         """
+        with self._state_lock:
+            extra = list(self._extra_roots)
         roots: list[Path] = [Path(self._storage.base)]
-        roots.extend(self._extra_roots)
+        roots.extend(extra)
         return roots
+
+    def _register_artifact(self, artifact: str | Path) -> None:
+        """Register an exact export artifact (file) as an allowed root.
+
+        Only the produced file — never its parent directory — is added, so a
+        client-supplied ``custom_path`` can never widen ``read_file`` /
+        ``open_file`` access to an arbitrary subtree.
+        """
+        try:
+            resolved = Path(artifact).resolve()
+        except OSError:
+            return
+        with self._state_lock:
+            self._extra_roots.add(resolved)
 
     def _is_config_target(self, path_like: str, *, allow_parent: bool) -> bool:
         """Whether *path_like* is one of the app's config files (or its dir).
@@ -730,26 +767,23 @@ class ApiBridge:
     def diff_snapshots(
         self, domain: str, old_version: str, new_version: str
     ) -> dict[str, Any]:
-        """Compute diff between two snapshots."""
+        """Compute diff between two snapshots via VersionManager (single source)."""
         try:
-            old_text = self._storage.load_doc_version(domain, old_version)
-            if old_text is None:
-                old_text = self._storage.load_doc(domain) or ""
-            new_text = self._storage.load_doc_version(domain, new_version)
-            if new_text is None:
-                new_text = self._storage.load_doc(domain) or ""
+            from ..storage.versioning import VersionManager, VersioningError
 
-            diff_lines = list(
-                difflib.unified_diff(
-                    old_text.splitlines(),
-                    new_text.splitlines(),
-                    fromfile=f"{domain} ({old_version})",
-                    tofile=f"{domain} ({new_version})",
-                    lineterm="",
+            try:
+                diff_text = VersionManager(self._storage).diff(
+                    domain, old_version, new_version
                 )
-            )
+            except VersioningError as exc:
+                # No fallback to the live docs.md: a missing version is an
+                # error, not "whatever the library currently holds".
+                return {"success": False, "error": str(exc)}
+
+            diff_lines = diff_text.splitlines()
             added = sum(1 for l in diff_lines if l.startswith("+") and not l.startswith("+++"))
             removed = sum(1 for l in diff_lines if l.startswith("-") and not l.startswith("---"))
+            has_changes = bool(diff_lines)
 
             return {
                 "success": True,
@@ -758,18 +792,18 @@ class ApiBridge:
                 "new_version": new_version,
                 "pages_added": 0,
                 "pages_removed": 0,
-                "pages_changed": 1 if diff_lines else 0,
+                "pages_changed": 1 if has_changes else 0,
                 "lines_added": added,
                 "lines_removed": removed,
                 "changes": [
                     {
                         "url": domain,
-                        "status": "changed" if diff_lines else "unchanged",
+                        "status": "changed" if has_changes else "unchanged",
                         "lines_added": added,
                         "lines_removed": removed,
                         "diff_text": "\n".join(diff_lines[:300]),
                     }
-                ] if diff_lines else [],
+                ] if has_changes else [],
             }
         except Exception as exc:
             return {"success": False, "error": str(exc)}
@@ -777,7 +811,7 @@ class ApiBridge:
     def get_doc_graph(self, domain: str, query: str = "") -> dict[str, Any]:
         """Build and query the concept and entity graph for domain."""
         try:
-            from ..search.graph import build_graph_from_pages
+            from ..search.graph import load_graph_cached
             doc_dir = self._storage._domain_dir(domain)
             pages_dir = doc_dir / "pages"
             if not pages_dir.exists():
@@ -791,7 +825,7 @@ class ApiBridge:
                     "matches_count": 0,
                     "results": []
                 }
-            graph = build_graph_from_pages(domain, pages_dir)
+            graph = load_graph_cached(domain, pages_dir)
             if query and query.strip():
                 res = graph.query(query.strip(), limit=25)
                 res["success"] = True
@@ -846,6 +880,16 @@ class ApiBridge:
     ) -> dict[str, Any]:
         """Export documentation for *domain* to markdown bundle, PDF, or JSONL."""
         try:
+            # Validate inputs BEFORE touching the filesystem: an invalid
+            # domain or format must not create out_base or register roots.
+            domain = (domain or "").strip()
+            if not domain:
+                return {"success": False, "error": "Domain is required"}
+
+            fmt = (format_type or "").strip().lower()
+            if fmt not in ("md", "pdf", "jsonl"):
+                return {"success": False, "error": f"Unsupported format: {format_type}"}
+
             doc_dir = self._storage._domain_dir(domain)
             if not doc_dir.exists():
                 return {"success": False, "error": f"Domain {domain} not found in library."}
@@ -853,19 +897,7 @@ class ApiBridge:
             book_path = doc_dir / "docs.md"
             if not book_path.exists():
                 book_path = doc_dir / "book.md"
-
-            # Synthesize book.md if needed
-            if not book_path.exists():
-                pages_dir = doc_dir / "pages"
-                if pages_dir.exists():
-                    combined = []
-                    for p_file in sorted(pages_dir.rglob("*.md")):
-                        combined.append(p_file.read_text(encoding="utf-8", errors="replace"))
-                    if combined:
-                        book_path = doc_dir / "docs.md"
-                        book_path.write_text("\n\n---\n\n".join(combined), encoding="utf-8")
-
-            fmt = (format_type or "md").lower().strip()
+            pages_dir = doc_dir / "pages"
 
             # Output base determination
             if custom_path:
@@ -873,91 +905,94 @@ class ApiBridge:
             else:
                 cwd_str = str(Path.cwd()).lower()
                 if "system32" in cwd_str or "syswow64" in cwd_str or "windows" in cwd_str:
-                    out_base = Path.home() / "Downloads" / "gitbook-exports"
+                    out_base = Path.home() / "Downloads" / "docharvest-exports"
                 else:
                     out_base = Path.cwd() / "exports"
 
             out_base.mkdir(parents=True, exist_ok=True)
-            # The app is about to write here; allow open_file/open_folder on
-            # the produced artifacts, which may live outside the library.
-            try:
-                self._extra_roots.add(Path(out_base).resolve())
-            except OSError:
-                pass
+            stem = domain_to_path_name(domain)
 
             if fmt == "md":
-                dest = out_base / f"{domain_to_path_name(domain)}-book.md"
+                dest = out_base / f"{stem}-book.md"
                 if book_path.exists():
                     shutil.copy2(book_path, dest)
-                    return {"success": True, "path": str(dest), "format": "md"}
-                return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                elif pages_dir.exists():
+                    # Build the bundle in the export destination only — never
+                    # write docs.md back into the library as a side effect.
+                    combined = [
+                        p.read_text(encoding="utf-8", errors="replace")
+                        for p in sorted(pages_dir.rglob("*.md"))
+                    ]
+                    if not combined:
+                        return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                    dest.write_text("\n\n---\n\n".join(combined), encoding="utf-8")
+                else:
+                    return {"success": False, "error": "Source documentation pages not found to build markdown"}
+                self._register_artifact(dest)
+                return {"success": True, "path": str(dest), "format": "md"}
 
             elif fmt == "pdf":
                 from docharvest.utils.export import export_to_pdf
-                if not book_path.exists():
+                dest = out_base / f"{stem}-docs.pdf"
+                if book_path.exists():
+                    source_md = book_path
+                elif pages_dir.exists():
+                    import tempfile
+
+                    combined = "\n\n---\n\n".join(
+                        p.read_text(encoding="utf-8", errors="replace")
+                        for p in sorted(pages_dir.rglob("*.md"))
+                    )
+                    if not combined.strip():
+                        return {"success": False, "error": "No markdown content found to convert to PDF"}
+                    handle = tempfile.NamedTemporaryFile(
+                        "w", suffix=".md", delete=False, encoding="utf-8"
+                    )
+                    try:
+                        handle.write(combined)
+                        handle.close()
+                        actual_path = export_to_pdf(handle.name, dest)
+                    finally:
+                        try:
+                            Path(handle.name).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    self._register_artifact(actual_path)
+                    return {"success": True, "path": str(actual_path), "format": "pdf"}
+                else:
                     return {"success": False, "error": "No markdown content found to convert to PDF"}
-                dest = out_base / f"{domain_to_path_name(domain)}-docs.pdf"
-                actual_path = export_to_pdf(book_path, dest)
-                try:
-                    self._extra_roots.add(Path(actual_path).resolve().parent)
-                except OSError:
-                    pass
+                actual_path = export_to_pdf(source_md, dest)
+                self._register_artifact(actual_path)
                 return {"success": True, "path": str(actual_path), "format": "pdf"}
 
             elif fmt == "jsonl":
-                dest = out_base / f"{domain_to_path_name(domain)}-rag.jsonl"
-                pages_dir = doc_dir / "pages"
-                records = []
-                if pages_dir.exists():
-                    for md_file in sorted(pages_dir.rglob("*.md")):
-                        text = md_file.read_text(encoding="utf-8", errors="replace")
-                        rel = md_file.relative_to(pages_dir).as_posix()
-                        title = md_file.stem
-                        for l in text.splitlines()[:5]:
-                            if l.startswith("# "):
-                                title = l[2:].strip()
-                                break
-                        records.append(
-                            {
-                                "id": f"{domain}/{rel}",
-                                "domain": domain,
-                                "title": title,
-                                "path": rel,
-                                "text": text,
-                                "length": len(text),
-                            }
-                        )
+                from docharvest.utils.export import StoragePageSource, export_to_jsonl
 
-                if not records and book_path.exists():
-                    full_text = book_path.read_text(encoding="utf-8", errors="replace")
-                    sections = full_text.split("\n# ")
-                    for i, sec in enumerate(sections):
-                        if not sec.strip():
-                            continue
-                        sec_text = ("# " + sec) if i > 0 else sec
-                        first_line = sec_text.splitlines()[0].replace("#", "").strip()
-                        records.append(
-                            {
-                                "id": f"{domain}/section_{i}",
-                                "domain": domain,
-                                "title": first_line or f"Section {i}",
-                                "path": f"section_{i}.md",
-                                "text": sec_text,
-                                "length": len(sec_text),
-                            }
-                        )
-
-                with open(dest, "w", encoding="utf-8") as fh:
-                    for rec in records:
-                        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-
+                dest = out_base / f"{stem}-rag.jsonl"
+                count = export_to_jsonl(
+                    domain, StoragePageSource(self._storage, domain), str(dest)
+                )
+                if count == 0:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    return {
+                        "success": False,
+                        "error": (
+                            f"No page data for '{domain}'. The page tree is empty "
+                            "(captured before granular storage). Re-capture the "
+                            "domain to populate pages/, then export."
+                        ),
+                    }
+                self._register_artifact(dest)
                 return {
                     "success": True,
                     "path": str(dest),
-                    "count": len(records),
+                    "count": count,
                     "format": "jsonl",
                 }
-            else:
+            else:  # pragma: no cover - guarded above
                 return {"success": False, "error": f"Unsupported format: {format_type}"}
         except Exception as exc:
             return {"success": False, "error": str(exc)}
@@ -966,7 +1001,8 @@ class ApiBridge:
 
     def get_diagnostics(self) -> dict[str, Any]:
         """Return details of the last crawl run."""
-        return self._last_run or {}
+        with self._state_lock:
+            return dict(self._last_run) if self._last_run else {}
 
     def get_system_info(self) -> dict[str, Any]:
         """Return app metadata."""

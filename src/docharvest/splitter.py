@@ -3,47 +3,159 @@ Markdown Splitter — Split large downloaded docs into AI-friendly chunks.
 
 Splits on markdown headers (#) so chunks NEVER break mid-section or mid-code-block.
 This is the exact logic that produced the 37 clean chunks from the 39 MB download.
+
+The heading scanner is the single shared implementation: search indexing,
+DocGraph extraction, the TUI page splitter, and injection screening all use
+:func:`iter_markdown_sections` / :func:`blank_markdown_fences`, so a ``#``
+inside a ``` or ~~~ fence never becomes a section boundary anywhere.
 """
 
 import os
+import re
+from dataclasses import dataclass
 
 
-def _split_markdown_sections(content: str) -> list[str]:
-    """Split markdown into sections on header boundaries (`#`),
-    ignoring `#` characters inside fenced code blocks (``` or ~~~).
+@dataclass(frozen=True)
+class MarkdownSection:
+    """One Markdown section, split on a real (non-fenced) heading."""
+
+    level: int        # heading level 1-6; 0 for content before the first heading
+    heading: str      # heading text without markers ("" for preamble)
+    body: str         # section body without the heading line, stripped
+    raw: str          # original section text including the heading line
+    start: int        # character offset of the heading line in the source
+
+
+_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
+
+
+def _heading_positions(content: str):
+    """Yield ``(offset, level, heading_text)`` for headings outside fences."""
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    offset = 0
+    for line in content.splitlines(keepends=True):
+        stripped = line.strip()
+        fence = _FENCE_OPEN_RE.match(stripped)
+        if fence:
+            marker = fence.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+        elif not in_fence:
+            heading = _HEADING_RE.match(line.rstrip("\r\n"))
+            if heading:
+                yield offset, len(heading.group(1)), heading.group(2).strip()
+        offset += len(line)
+
+
+def iter_markdown_sections(content: str) -> list[MarkdownSection]:
+    """Split *content* on headings that are outside code fences.
+
+    Supports both ``` and ~~~ fences (with matching-length closers). The
+    preamble before the first heading is returned as a level-0 section.
     """
     if not content:
         return []
 
-    lines = content.splitlines(keepends=True)
-    sections: list[str] = []
-    current_section: list[str] = []
-    in_code_block = False
-    fence_char = ""
+    headings = list(_heading_positions(content))
+    if not headings:
+        if not content.strip():
+            return []
+        return [MarkdownSection(0, "", content.strip(), content, 0)]
 
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            fence = stripped[:3]
-            if not in_code_block:
-                in_code_block = True
-                fence_char = fence[0]
-            elif fence[0] == fence_char:
-                in_code_block = False
-                fence_char = ""
+    sections: list[MarkdownSection] = []
+    first_start = headings[0][0]
+    preamble = content[:first_start]
+    if preamble.strip():
+        sections.append(MarkdownSection(0, "", preamble.strip(), preamble, 0))
 
-        # A markdown heading starts with '#' when not inside a code block
-        if not in_code_block and line.startswith("#"):
-            if current_section:
-                sections.append("".join(current_section))
-                current_section = []
-
-        current_section.append(line)
-
-    if current_section:
-        sections.append("".join(current_section))
-
+    for index, (start, level, heading) in enumerate(headings):
+        end = headings[index + 1][0] if index + 1 < len(headings) else len(content)
+        raw = content[start:end]
+        newline = raw.find("\n")
+        body = raw[newline + 1 :] if newline != -1 else ""
+        sections.append(
+            MarkdownSection(level, heading, body.strip(), raw, start)
+        )
     return sections
+
+
+def split_markdown_sections(content: str) -> list[str]:
+    """Return raw section strings (heading line + body) for *content*."""
+    return [section.raw for section in iter_markdown_sections(content)]
+
+
+def parse_markdown_sections(
+    content: str,
+    *,
+    levels: tuple[int, ...] = (1, 2),
+    normalize_level: int = 2,
+) -> list[tuple[str, str]]:
+    """Return ``(heading_text, section_markdown)`` pairs for *levels*.
+
+    Matches the historical ``SearchIndex._parse_sections`` shape: each section
+    body is re-prefixed with a ``normalize_level`` heading so the caller gets a
+    self-contained markdown block. The preamble (level 0) may have an empty
+    heading. Empty content yields ``[("", "")]``.
+    """
+    if not content or not content.strip():
+        return [("", "")]
+
+    marker = "#" * normalize_level
+    sections: list[tuple[str, str]] = []
+    for section in iter_markdown_sections(content):
+        if section.level == 0:
+            sections.append(("", section.raw.strip()))
+        elif section.level in levels:
+            block = f"{marker} {section.heading}"
+            if section.body:
+                block = f"{block}\n\n{section.body}"
+            sections.append((section.heading, block))
+
+    return sections or [("", content)]
+
+
+def blank_markdown_fences(text: str) -> str:
+    """Replace fenced blocks with blank lines, preserving line numbers.
+
+    Used by injection screening so prompts inside code samples are ignored
+    without shifting the reported line numbers. Handles ``` and ~~~ fences.
+    """
+    if not text:
+        return text
+    out: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines(keepends=True):
+        fence = _FENCE_OPEN_RE.match(line.strip())
+        if fence:
+            marker = fence.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+            out.append("\n" if line.endswith("\n") else "")
+            continue
+        out.append(("\n" if line.endswith("\n") else "") if in_fence else line)
+    return "".join(out)
+
+
+def _split_markdown_sections(content: str) -> list[str]:
+    """Backwards-compatible alias for :func:`split_markdown_sections`."""
+    return split_markdown_sections(content)
 
 
 def split_markdown(input_path, output_dir=None, max_mb=1.0, progress_callback=None):

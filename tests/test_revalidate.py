@@ -7,7 +7,11 @@ from pathlib import Path
 import pytest
 
 import docharvest.engine as engine
+from docharvest.output_contract import CapturedPage, write_page_tree
+from docharvest.paths import library_root
+from docharvest.providers.base import canonical_domain
 from docharvest.providers.generic import GenericProvider
+from docharvest.storage import domain_to_path_name
 
 CHANGED_B = """<!DOCTYPE html>
 <html><head><title>Page B</title></head>
@@ -34,8 +38,28 @@ def _capture(server):
     )
 
 
+def _persist_pages(server, result) -> None:
+    """Simulate the facade's page-tree write so a 304 has a body to resolve.
+
+    The cache stores validators only; a revalidated page is served from
+    ``docs/<domain>/pages/`` (frontmatter carries ``source_url``).
+    """
+    domain = canonical_domain(server.url("/reval/"))
+    root = library_root() / "docs" / domain_to_path_name(domain)
+    pages = [
+        CapturedPage(
+            url=p["url"],
+            title=p.get("title") or "",
+            content=p["content"],
+        )
+        for p in result["pages"]
+    ]
+    write_page_tree(root, pages, crawl_date="2026-01-01T00:00:00Z")
+
+
 def test_unchanged_capture_sends_no_bodies(fixture_server, reval_env):
     first = _capture(fixture_server)
+    _persist_pages(fixture_server, first)
     before = fixture_server.not_modified
 
     second = _capture(fixture_server)
@@ -59,7 +83,8 @@ def test_unchanged_capture_sends_no_bodies(fixture_server, reval_env):
 
 
 def test_changed_page_is_refetched(fixture_server, reval_env):
-    _capture(fixture_server)
+    first = _capture(fixture_server)
+    _persist_pages(fixture_server, first)
     before = fixture_server.not_modified
 
     fixture_server.set_body("/reval/b.html", CHANGED_B)
@@ -84,3 +109,37 @@ def test_disabled_by_default(fixture_server, tmp_path, monkeypatch):
 
     assert fixture_server.not_modified == before
     assert not any(Path(tmp_path, "library", "cache").glob("**/revalidate.json"))
+
+
+def test_cache_stores_validators_only(fixture_server, reval_env):
+    """The cache must hold only etag/last_modified/content_hash — never bodies."""
+    import json
+
+    result = _capture(fixture_server)
+    _persist_pages(fixture_server, result)
+
+    cache_file = next(Path(reval_env, "library", "cache").rglob("revalidate.json"))
+    entries = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert entries
+    for entry in entries.values():
+        assert set(entry) == {"etag", "last_modified", "content_hash"}
+        assert len(entry["content_hash"]) == 64
+
+
+def test_cache_removed_on_domain_delete_and_rename(tmp_path, monkeypatch):
+    from docharvest.revalidate import cache_path, save_cache
+    from docharvest.storage import StorageManager
+
+    monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path / "library"))
+    sm = StorageManager()
+    domain = "docs.example.com"
+    sm.save_doc(domain=domain, content="# x", url="u", title="t", pages=1, provider="g")
+    save_cache(domain, {"https://docs.example.com/": {"etag": '"x"'}})
+    assert cache_path(domain).is_file()
+
+    assert sm.rename_domain(domain, "new.example.com") is True
+    assert not cache_path(domain).exists()
+    assert cache_path("new.example.com").is_file()
+
+    assert sm.delete_domain("new.example.com") is True
+    assert not cache_path("new.example.com").exists()

@@ -1,5 +1,5 @@
 """
-Build Script — Creates standalone console binaries for GitBook Downloader.
+Build Script — Creates standalone console binaries for DocHarvest.
 
 This is the SINGLE SOURCE OF TRUTH for PyInstaller settings.
 CI (.github/workflows/build-release.yml) and local builds both run this
@@ -7,7 +7,7 @@ script; there is deliberately no second copy of the spec.
 
 Run:  python build_exe.py
 
-Output: dist/gitbook-dl(.exe)  — console onefile, TUI entry point
+Output: dist/docharvest(.exe)  — console onefile, TUI entry point
         (`docharvest.cli:main`; bare invocation launches the Textual TUI).
 """
 
@@ -41,6 +41,7 @@ if sys.platform == "win32":
 
 import docharvest.tui.app  # noqa: F401  (force-bundle the lazy TUI)
 import docharvest.gui.app  # noqa: F401  (force-bundle the Desktop GUI)
+import docharvest.mcp.server  # noqa: F401  (force-bundle the lazy MCP server)
 from docharvest.cli import main
 
 if __name__ == "__main__":
@@ -79,6 +80,14 @@ HIDDEN_IMPORTS = [
     "fpdf",
     "fpdf2",
     "PIL",
+    # The MCP SDK is imported lazily by `docharvest mcp`; without these the
+    # frozen binary reports "MCP functionality requires the 'mcp' package".
+    "mcp",
+    "mcp.server",
+    "mcp.server.mcpserver",
+    "mcp.server.lowlevel",
+    "mcp.server.stdio",
+    "mcp.types",
 ]
 
 # Whole-package collects: modules whose submodules/data files are loaded
@@ -88,6 +97,11 @@ COLLECT_ALL = [
     "textual",             # .tcss stylesheets, drivers, widget data
     "webview",             # pywebview drivers and JS bridges
     "fpdf2",               # fonts, metrics, and resources
+    # ``mcp`` is deliberately NOT collected wholesale: the SDK's optional
+    # ``mcp.cli`` module imports typer, which a base install does not ship, and
+    # ``--collect-all mcp`` imports every submodule in an isolated child
+    # process. The server modules we actually use are listed in
+    # HIDDEN_IMPORTS and traced from ``docharvest.mcp.server``.
 ]
 
 
@@ -101,8 +115,8 @@ def build() -> int:
             print("Frontend compilation failed!")
             return npm_res.returncode
 
-    with tempfile.TemporaryDirectory(prefix="gbd-build-") as tmp:
-        runner = os.path.join(tmp, "gitbook_dl_entry.py")
+    with tempfile.TemporaryDirectory(prefix="docharvest-build-") as tmp:
+        runner = os.path.join(tmp, "docharvest_entry.py")
         with open(runner, "w", encoding="utf-8") as fh:
             fh.write(RUNNER)
 

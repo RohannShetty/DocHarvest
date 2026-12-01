@@ -25,7 +25,7 @@ import { pyApi } from "@/lib/bridge"
 const KEYBINDINGS = {
   "Open command palette": "Ctrl+K",
   "Toggle theme": "Ctrl+T",
-  "Refresh diagnostics": "Ctrl+R",
+  "Refresh library": "Shift+Ctrl+R",
   "Switch to Capture Studio (tab 1)": "1",
   "Switch to Document Library (tab 2)": "2",
   "Switch to Search Studio (tab 3)": "3",
@@ -68,8 +68,8 @@ export const CommandMenu: React.FC<CommandMenuProps> = ({
             <CommandShortcut className="text-muted-foreground">{KEYBINDINGS["Toggle theme"]}</CommandShortcut>
           </CommandItem>
           <CommandItem disabled>
-            <span className="text-muted-foreground text-xs">Refresh diagnostics</span>
-            <CommandShortcut className="text-muted-foreground">{KEYBINDINGS["Refresh diagnostics"]}</CommandShortcut>
+            <span className="text-muted-foreground text-xs">Refresh library</span>
+            <CommandShortcut className="text-muted-foreground">{KEYBINDINGS["Refresh library"]}</CommandShortcut>
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Navigation">

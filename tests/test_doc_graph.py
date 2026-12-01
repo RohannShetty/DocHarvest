@@ -65,3 +65,53 @@ class TestGraphPageWalk:
 
         assert graph.nodes == {}
         assert graph.edges == []
+
+
+class TestGraphCodeFenceAwareness:
+    def test_fenced_hash_lines_do_not_become_heading_nodes(self, tmp_path: Path):
+        pages = tmp_path / "pages"
+        pages.mkdir(parents=True)
+        (pages / "index.md").write_text(
+            "---\ntitle: Home\n---\n\n# Home\n\n"
+            "```python\n## not a heading\n# also not\n```\n\n"
+            "~~~bash\n## tilde not a heading\n~~~\n\n"
+            "## Real Heading\n\nBody.\n",
+            encoding="utf-8",
+        )
+
+        graph = build_graph_from_pages("docs.example.com", pages)
+
+        headings = {
+            node.label for node in graph.nodes.values() if node.node_type == "heading"
+        }
+        assert headings == {"Real Heading"}
+
+
+class TestGraphCache:
+    def test_cache_reuses_until_pages_change(self, tmp_path: Path, monkeypatch):
+        import docharvest.search.graph as graphmod
+
+        pages = tmp_path / "pages"
+        _write_page(pages, "index.md", "Home", "Body.")
+
+        calls = {"n": 0}
+        real = graphmod.build_graph_from_pages
+
+        def counting(domain, pages_dir):
+            calls["n"] += 1
+            return real(domain, pages_dir)
+
+        monkeypatch.setattr(graphmod, "build_graph_from_pages", counting)
+
+        first = graphmod.load_graph_cached("cache.example.com", pages)
+        second = graphmod.load_graph_cached("cache.example.com", pages)
+        assert calls["n"] == 1, "an unchanged page tree must not be reparsed"
+        assert first is second
+
+        # Adding a page changes the signature and forces exactly one rebuild.
+        (pages / "new.md").write_text(
+            "---\ntitle: New\n---\n\n# New\n\nBody.\n", encoding="utf-8"
+        )
+        third = graphmod.load_graph_cached("cache.example.com", pages)
+        assert calls["n"] == 2
+        assert "New" in {node.label for node in third.nodes.values()}

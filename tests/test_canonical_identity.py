@@ -289,37 +289,36 @@ def test_seed_version_materialization_and_diff(tmp_path):
     domain = "seed.example.com"
     initial_content = "# Seed Docs\n\nIntro line.\nUnchanged line.\n"
 
-    # Save initial version
+    # Save initial version — materializes versions/v1.0.0.md.
     storage.save_doc(domain, initial_content, title="Seed API")
 
     # 1. load_doc_version works with both 'v1.0.0' and '1.0.0'
     assert storage.load_doc_version(domain, "v1.0.0") == initial_content
     assert storage.load_doc_version(domain, "1.0.0") == initial_content
 
-    # 2. Snapshot and update to next version
+    # 2. A changed capture snapshots as v1.0.1; identical content stays v1.0.0.
     versioning = VersionManager(storage)
-    v1_id = versioning.snapshot(domain)  # snapshots initial_content as v1.0.1
-    assert v1_id == "v1.0.1"
+    assert versioning.snapshot(domain) == "v1.0.0"  # unchanged since save
 
     v2_content = "# Seed Docs\n\nIntro line.\nUnchanged line.\nAdded feature line.\n"
     storage.save_doc(domain, v2_content)
-    v2_id = versioning.snapshot(domain)  # snapshots v2_content as v1.0.2
-    assert v2_id == "v1.0.2"
+    v2_id = versioning.snapshot(domain)
+    assert v2_id == "v1.0.1"
 
-    # Diffing 1.0.0 (seed) against v1.0.2 accurately produces diff
-    diff_result = versioning.diff(domain, "v1.0.0", "v1.0.2")
+    # Diffing 1.0.0 (seed) against v1.0.1 accurately produces diff
+    diff_result = versioning.diff(domain, "v1.0.0", "v1.0.1")
     assert "+Added feature line." in diff_result
     # The unchanged lines must NOT be marked with '+' (which happens if diffing against empty)
     assert not any(line.startswith("+Unchanged line.") for line in diff_result.splitlines())
 
     # Works with un-prefixed "1.0.0" as well
-    diff_unprefixed = versioning.diff(domain, "1.0.0", "v1.0.2")
+    diff_unprefixed = versioning.diff(domain, "1.0.0", "v1.0.1")
     assert "+Added feature line." in diff_unprefixed
 
     # Bridge diff_snapshots does not diff against empty string
     from docharvest.gui.bridge import ApiBridge
     bridge = ApiBridge(storage_manager=storage)
-    bridge_diff = bridge.diff_snapshots(domain, "1.0.0", "v1.0.2")
+    bridge_diff = bridge.diff_snapshots(domain, "1.0.0", "v1.0.1")
     assert bridge_diff.get("lines_added") == 1
     assert bridge_diff.get("lines_removed") == 0
 

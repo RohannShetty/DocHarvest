@@ -12,10 +12,10 @@
 |---:|---:|---:|
 | full OpenAlgo capture, 2026-11-13 | local output | pages/, book.md, llms.txt, llms-full.txt, PDF |
 
-[![Version: 11.6.0](https://img.shields.io/badge/version-11.6.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
+[![Version: 11.6.1](https://img.shields.io/badge/version-11.6.1-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1001 passing](https://img.shields.io/badge/tests-1001%20passing%20(2026--11--13)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Tests: 1044 passing](https://img.shields.io/badge/tests-1044%20passing%20(2026--12--01)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash
@@ -90,7 +90,7 @@ DocHarvest features dedicated, priority-ordered parsers that extract clean artic
 - 🤖 **Zero-Noise LLM Context**: Auto-detects 8 documentation frameworks, probes native `.md` endpoints, and cleans DOM trees (method and measurements in `docs/CLAIMS.md`).
 - 📦 **Five-Part Output Contract**: Every capture yields a modular `pages/` tree with SHA-256 YAML frontmatter, a consolidated `book.md` with TOC, `llms.txt`, a full-content `llms-full.txt`, and search index records.
 - 🚀 **Export Studio & Local Search**: RAG JSONL for vector databases, pure-Python PDF handbooks (`fpdf2`, zero C-dependencies), and AST markdown chunks — all indexed into embedded SQLite FTS5 BM25 search.
-- 🔌 **Native FastMCP v2 Server**: A minimal schema is the default; `docharvest mcp --profile full` exposes all 12 tools plus 2 resource templates and 2 prompts over stdio. Crash-safe atomic storage and semver snapshot diffing included.
+- 🔌 **Native FastMCP v2 Server**: `docharvest mcp` exposes all 12 tools plus 2 resource templates and 2 prompts over stdio (the `full` profile is the default); `docharvest mcp --profile minimal` trims the schema to the core capture/retrieval path. Crash-safe atomic storage and semver snapshot diffing included.
 
 ### What DocHarvest Is *Not* For
 
@@ -257,11 +257,11 @@ docharvest ls
 docharvest history docs.example.com
 docharvest diff docs.example.com v1.0.0 v1.0.1
 
-# Start the default minimal FastMCP profile over stdio
+# Start the default full FastMCP profile over stdio (all 12 tools)
 docharvest mcp
 
-# Expose all 12 named tools explicitly
-docharvest mcp --profile full
+# Trim to the core capture/retrieval schema
+docharvest mcp --profile minimal
 
 # List / Install the Bundled Agent Skill
 docharvest skill list
@@ -324,7 +324,7 @@ docharvest skill install docharvest -o .agents/skills
 
 ## 🔌 AI Agent Integration: Native FastMCP v2 Server
 
-DocHarvest includes a native **FastMCP (Model Context Protocol v2)** server over standard input/output (`stdio`). The default `minimal` profile exposes the capture and retrieval path with a smaller schema; `docharvest mcp --profile full` exposes all 12 high-level tools, **MCP Resources**, and **MCP Prompts**. It is compatible with `mcp<2` and `mcp>=2.1`.
+DocHarvest includes a native **FastMCP (Model Context Protocol v2)** server over standard input/output (`stdio`). The default `full` profile exposes all 12 high-level tools, **MCP Resources**, and **MCP Prompts**; `docharvest mcp --profile minimal` trims the schema to the core capture and retrieval path. It is compatible with `mcp<2` and `mcp>=2`. 
 
 > **Zero-Dependency SDK**: The `mcp` SDK ships directly inside the base package. `pip install docharvest` or `uvx docharvest mcp` works out of the box with no extra steps.
 

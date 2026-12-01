@@ -38,6 +38,47 @@ def test_export_to_pdf_generates_real_pdf(tmp_path: Path):
     assert content.startswith(b"%PDF-")
 
 
+def test_export_to_pdf_preserves_unicode_text(tmp_path: Path):
+    """A Unicode TTF is registered so accented/CJK text is not latin-1 mangled."""
+    from docharvest.utils.export import _register_unicode_fonts
+    from fpdf import FPDF
+
+    probe = FPDF()
+    _body, _mono, unicode_ok = _register_unicode_fonts(probe)
+    if not unicode_ok:
+        pytest.skip("no system UTF-8 TTF available on this machine")
+
+    md_file = tmp_path / "unicode.md"
+    md_file.write_text("# Café ☕\n\nnaïve — “quoted” ✓ 日本語\n", encoding="utf-8")
+    pdf_dest = tmp_path / "unicode.pdf"
+    result_path = export_to_pdf(md_file, pdf_dest)
+
+    assert Path(result_path).suffix == ".pdf"
+    assert Path(result_path).read_bytes().startswith(b"%PDF-")
+
+
+def test_pdf_html_fallback_escapes_markup(tmp_path: Path, monkeypatch):
+    """The fallback HTML must escape raw markdown, not inject it as markup."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def blocked_import(name, *args, **kwargs):
+        if name.startswith("fpdf") or name.startswith("weasyprint"):
+            raise ImportError(f"blocked {name}")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked_import)
+
+    md_file = tmp_path / "danger.md"
+    md_file.write_text("# Title\n\n<script>alert('x')</script>\n", encoding="utf-8")
+    result_path = export_to_pdf(md_file, tmp_path / "danger.pdf")
+
+    html_text = Path(result_path).read_text(encoding="utf-8")
+    assert "&lt;script&gt;" in html_text
+    assert "<script>" not in html_text
+
+
 def test_bridge_export_doc_all_formats(tmp_path: Path, monkeypatch):
     """Verify that ApiBridge.export_doc exports real files for md, pdf, and jsonl."""
     # Setup test domain in storage
@@ -73,12 +114,13 @@ def test_bridge_export_doc_all_formats(tmp_path: Path, monkeypatch):
     assert Path(res_pdf["path"]).exists()
     assert Path(res_pdf["path"]).read_bytes().startswith(b"%PDF-")
 
-    # 3. Test JSONL export
+    # 3. Test JSONL export — unified schema shared with the CLI and MCP.
     res_jsonl = bridge.export_doc(domain, "jsonl", custom_path=str(export_dir))
     assert res_jsonl["success"] is True
     assert Path(res_jsonl["path"]).exists()
     lines = Path(res_jsonl["path"]).read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 2
     record1 = json.loads(lines[0])
-    assert record1["domain"] == domain
+    assert record1["metadata"]["domain"] == domain
+    assert "id" in record1
     assert "text" in record1

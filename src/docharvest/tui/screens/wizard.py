@@ -214,6 +214,11 @@ class WizardSurface(VerticalScroll):
             yield Checkbox(
                 "Snapshot previous capture before overwrite", value=True, id="snapshot-check"
             )
+            yield Checkbox(
+                "Render JavaScript with a headless browser (--render)",
+                value=False,
+                id="render-check",
+            )
             with Horizontal(id="start-row"):
                 yield Button("Capture site", variant="primary", id="start-btn")
                 yield Static(
@@ -378,6 +383,7 @@ class WizardSurface(VerticalScroll):
             exclude_paths=_split_patterns(self.query_one("#exclude-input", Input).value),
             site_versions=self._selected_versions(),
             snapshot=self.query_one("#snapshot-check", Checkbox).value,
+            render=self.query_one("#render-check", Checkbox).value,
         )
         self._options_used = options
         self._counts = {}
@@ -395,7 +401,7 @@ class WizardSurface(VerticalScroll):
         bar.progress = 0
         log = self.query_one("#event-log", RichLog)
         log.clear()
-        log.write(f"[dim]$ gitbook-dl capture {esc(url)}[/dim]")
+        log.write(f"[dim]$ docharvest capture {esc(url)}[/dim]")
         self.query_one("#status-line", Static).update("Starting capture…")
 
         engine = self.app.engine

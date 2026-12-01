@@ -53,16 +53,28 @@ except ModuleNotFoundError:
     except ModuleNotFoundError:
         tomllib = None  # type: ignore[assignment]
 
+# ── Shared capture defaults (single source of truth) ──
+# Consumed by api.CaptureOptions, utils/config.py DEFAULTS, the GUI bridge,
+# and (via get_config()) the frontend CaptureStudio. Change a value here and
+# every surface moves together.
+CAPTURE_DEFAULTS: dict[str, Any] = {
+    "workers": 8,
+    "timeout": 20.0,
+    "output_mode": "both",
+    "min_content_chars": 60,
+}
+
 # ── Default configuration values ──
 DEFAULTS: dict[str, Any] = {
-    "workers": 5,
-    "timeout": 20,
+    "workers": CAPTURE_DEFAULTS["workers"],
+    "timeout": CAPTURE_DEFAULTS["timeout"],
     "retry_attempts": 3,
     "output_dir": str(library_root()),
     "max_pages": 0,
     "prefer_md": True,
     "use_llms_txt": True,
-    "min_content_chars": 60,
+    "min_content_chars": CAPTURE_DEFAULTS["min_content_chars"],
+    "output_mode": CAPTURE_DEFAULTS["output_mode"],
 }
 
 GLOBAL_CONFIG_PATH = str(global_config_path())
@@ -250,10 +262,10 @@ def capture_options_from_config(
             max_pages = None
 
     local_dir_raw = merged.get("local_dir")
-    output_mode = str(merged.get("output_mode") or "both").lower()
+    output_mode = str(merged.get("output_mode") or CAPTURE_DEFAULTS["output_mode"]).lower()
 
     return CaptureOptions(
-        workers=int(merged.get("workers") or 8),
+        workers=int(merged.get("workers") or CAPTURE_DEFAULTS["workers"]),
         max_pages=max_pages,
         path_scope=_tuple_of_str(merged.get("path_scope")),
         exclude_paths=_tuple_of_str(merged.get("exclude_paths")),
@@ -262,11 +274,11 @@ def capture_options_from_config(
             else _tuple_of_str(merged["site_versions"])
         ),
         output_mode=output_mode if output_mode in ("both", "library", "local")
-        else "both",
+        else CAPTURE_DEFAULTS["output_mode"],
         local_dir=Path(os.path.expanduser(str(local_dir_raw)))
         if local_dir_raw else None,
         snapshot=bool(merged.get("snapshot", True)),
-        timeout=float(merged.get("timeout") or 20.0),
+        timeout=float(merged.get("timeout") or CAPTURE_DEFAULTS["timeout"]),
         render=bool(merged.get("render", False)),
     )
 
@@ -408,6 +420,81 @@ def _append_to_section(lines: list[str], section: str, entries: list[str]) -> No
     lines.extend(entries)
 
 
+def _value_end_line(lines: list[str], start: int, eq_index: int) -> int:
+    """Return the last physical line of the value beginning after ``=``.
+
+    Understands multi-line arrays/tables, basic/literal strings, triple-quoted
+    strings, and trailing comments, so replacing a key never strands the old
+    value's continuation lines in the file.
+    """
+    depth = 0
+    in_multiline: str | None = None
+    in_string: str | None = None
+    first = True
+    index = start
+    while index < len(lines):
+        line = lines[index]
+        pos = eq_index + 1 if first else 0
+        first = False
+        while pos < len(line):
+            ch = line[pos]
+            if in_multiline:
+                if line.startswith(in_multiline, pos):
+                    pos += 3
+                    in_multiline = None
+                    continue
+                pos += 1
+                continue
+            if in_string:
+                if ch == "\\":
+                    pos += 2
+                    continue
+                if ch == in_string:
+                    in_string = None
+                pos += 1
+                continue
+            if ch == "#":
+                break  # trailing comment: value already ended on this line
+            if line.startswith('"""', pos) or line.startswith("'''", pos):
+                in_multiline = line[pos : pos + 3]
+                pos += 3
+                continue
+            if ch in "\"'":
+                in_string = ch
+                pos += 1
+                continue
+            if ch in "[{":
+                depth += 1
+            elif ch in "]}":
+                depth -= 1
+            pos += 1
+        if in_multiline or depth > 0:
+            index += 1
+            continue
+        return index
+    return len(lines) - 1
+
+
+def _trailing_comment(line: str, value_start: int) -> str:
+    """Return a trailing ``# …`` comment from *line*, or '' when none."""
+    in_string: str | None = None
+    pos = value_start
+    while pos < len(line):
+        ch = line[pos]
+        if in_string:
+            if ch == "\\":
+                pos += 2
+                continue
+            if ch == in_string:
+                in_string = None
+        elif ch in "\"'":
+            in_string = ch
+        elif ch == "#":
+            return "  " + line[pos:].rstrip()
+        pos += 1
+    return ""
+
+
 def merge_into_toml(text: str, values: dict[str, Any], *, section: str = "defaults") -> str:
     """Merge *values* into TOML *text*, preserving comments and other tables.
 
@@ -415,20 +502,34 @@ def merge_into_toml(text: str, values: dict[str, Any], *, section: str = "defaul
     or the legacy ``[download]`` / ``[output]`` / ``[capture]`` tables) is
     updated where it lives — writing a second copy into ``[defaults]`` would
     lose to the legacy section whenever that section appears later in the file.
-    Remaining keys are appended to *section*.
+    Multi-line values are replaced in full, and a single-line value's trailing
+    comment survives. Remaining keys are appended to *section*.
     """
     lines = text.splitlines()
     rendered = {key: f"{key} = {format_toml_value(value)}" for key, value in values.items()}
     pending = dict(rendered)
+    replacements: list[tuple[int, int, str]] = []
 
     for name, start, end in _section_spans(lines):
         if name.lower() not in _FLATTEN_SECTIONS:
             continue
-        for index in range(start + 1, end):
+        index = start + 1
+        while index < end:
+            line = lines[index]
             for key in list(pending):
-                if re.match(rf"^\s*{re.escape(key)}\s*=", lines[index]):
-                    lines[index] = pending.pop(key)
-                    break
+                match = re.match(rf"^(\s*){re.escape(key)}\s*=", line)
+                if not match:
+                    continue
+                last = _value_end_line(lines, index, match.end() - 1)
+                comment = _trailing_comment(line, match.end()) if last == index else ""
+                replacements.append((index, last, pending.pop(key) + comment))
+                index = last
+                break
+            index += 1
+
+    # Apply bottom-up so earlier line indices remain valid.
+    for first, last, replacement in sorted(replacements, reverse=True):
+        lines[first : last + 1] = [replacement]
 
     if pending:
         _append_to_section(lines, section, [rendered[key] for key in values if key in pending])

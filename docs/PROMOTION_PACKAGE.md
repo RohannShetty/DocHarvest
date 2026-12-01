@@ -22,7 +22,7 @@ Do not describe DocHarvest as a login/CAPTCHA bypass, an internet-scale crawler,
 | Versioned snapshots and diffs | Yes | Not the documented core contract | Not the documented core contract | Not the documented core contract |
 | Default retrieval | SQLite FTS5 BM25 | Service retrieval | Hosted extraction/search | Agentic retrieval |
 
-Sources: [GROWTH_AUDIT.md §2.2](../GROWTH_AUDIT.md), [Context7 repository](https://github.com/upstash/context7), [Firecrawl repository](https://github.com/firecrawl/firecrawl), [Ref Tools MCP](https://github.com/ref-tools/ref-tools-mcp). Cells marked as capability distinctions are based on the cited project documentation, not a benchmark claim.
+Sources: [Context7 repository](https://github.com/upstash/context7), [Firecrawl repository](https://github.com/firecrawl/firecrawl), [Ref Tools MCP](https://github.com/ref-tools/ref-tools-mcp). Cells marked as capability distinctions are based on the cited project documentation, not a benchmark claim.
 
 ## Reproducible evidence
 

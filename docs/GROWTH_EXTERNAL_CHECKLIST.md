@@ -32,6 +32,6 @@ gh api --method PATCH repos/RohannShetty/DocHarvest -f has_discussions=true
 
 ## Evidence rules
 
-- Re-run `GROWTH_AUDIT.md` §7.3 before quoting volatile stars, installs, or directory counts.
+- Re-run the reference-capture measurements in `docs/CLAIMS.md` before quoting volatile stars, installs, or directory counts.
 - Do not report a setting as disabled when the API omits the key; print the actual object keys first.
 - Do not mark an external item `DONE` until a third party can open the resulting URL or the owner records the manual verification evidence.

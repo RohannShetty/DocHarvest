@@ -53,6 +53,11 @@ def _post(port: int, path: str, headers: dict[str, str] | None = None):
     return urllib.request.urlopen(req, timeout=5.0)
 
 
+def _token_header(server) -> dict[str, str]:
+    """Header carrying the server's session token (no-Origin native-client auth)."""
+    return {"X-DocHarvest-Token": server.session_token}
+
+
 def test_find_zen_browser_returns_string_or_none():
     zen_path = find_zen_browser()
     if zen_path is not None:
@@ -97,7 +102,7 @@ def test_gui_server_dispatches_api_post():
         req = urllib.request.Request(
             url,
             data=b"[]",
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **_token_header(server)},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5.0) as resp:
@@ -262,11 +267,11 @@ def test_gui_server_allows_vite_dev_proxy_origin():
         server.stop()
 
 
-def test_gui_server_no_origin_native_client_still_works():
-    """No-Origin clients (curl, urllib, native tools) must keep working."""
+def test_gui_server_no_origin_native_client_with_token_still_works():
+    """No-Origin clients (curl, native tools) must authenticate with the session token."""
     server, bridge, port = _run_server()
     try:
-        with _post(port, "/api/get_system_info") as resp:
+        with _post(port, "/api/get_system_info", _token_header(server)) as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert data["name"] == "DocHarvest"
@@ -375,6 +380,112 @@ def test_gui_server_rejected_post_huge_body_is_not_drained():
             # promptly instead of waiting to drain it.
             status_line = sock.recv(4096).split(b"\r\n", 1)[0]
             assert b" 403 " in status_line, status_line
+        finally:
+            sock.close()
+        assert bridge.get_system_info_calls == 0
+    finally:
+        server.stop()
+
+
+# ── RPC allowlist / session token / body-cap regressions (P1) ───────────────
+
+
+def test_gui_server_rejects_unallowlisted_method():
+    """Internal bridge methods (e.g. cleanup) must be unreachable over HTTP."""
+    import urllib.error
+
+    server, bridge, port = _run_server()
+    try:
+        # cleanup exists on the bridge and will be called by server.stop, but
+        # must NOT be callable remotely even with a valid token.
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _post(port, "/api/cleanup", _token_header(server))
+        assert excinfo.value.code == 404
+        # No remote caller may reflect private underscore-prefixed methods.
+        with pytest.raises(urllib.error.HTTPError) as excinfo2:
+            _post(port, "/api/_drain_emit_queue", _token_header(server))
+        assert excinfo2.value.code == 404
+    finally:
+        server.stop()
+
+
+def test_gui_server_rejects_missing_session_token():
+    """No-Origin requests without the session token must be rejected (403)."""
+    import urllib.error
+
+    server, bridge, port = _run_server()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _post(port, "/api/get_system_info")
+        assert excinfo.value.code == 403
+        assert bridge.get_system_info_calls == 0
+    finally:
+        server.stop()
+
+
+def test_gui_server_rejects_wrong_session_token():
+    """A guessed or stale token must not authenticate."""
+    import urllib.error
+
+    server, bridge, port = _run_server()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _post(port, "/api/get_system_info", {"X-DocHarvest-Token": "not-the-token"})
+        assert excinfo.value.code == 403
+        assert bridge.get_system_info_calls == 0
+    finally:
+        server.stop()
+
+
+def test_gui_server_rejects_oversized_post_body():
+    """POST bodies above the 1 MB cap are rejected before self.rfile is read."""
+    import socket
+
+    server, bridge, port = _run_server()
+    try:
+        sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
+        try:
+            token = server.session_token
+            headers = (
+                "POST /api/get_system_info HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{port}\r\n"
+                f"X-DocHarvest-Token: {token}\r\n"
+                "Content-Type: application/json\r\n"
+                "Content-Length: 2000000\r\n"
+                "\r\n"
+            )
+            sock.sendall(headers.encode("ascii"))
+            # The promised 2 MB body is never sent; the server must reject
+            # quickly with 413 instead of blocking on a draining read.
+            status_line = sock.recv(4096).split(b"\r\n", 1)[0]
+            assert b" 413 " in status_line, status_line
+        finally:
+            sock.close()
+        assert bridge.get_system_info_calls == 0
+    finally:
+        server.stop()
+
+
+def test_gui_server_rejects_absolute_oversized_post_body():
+    """A Content-Length far beyond the cap is also rejected before reading."""
+    import socket
+
+    server, bridge, port = _run_server()
+    try:
+        sock = socket.create_connection(("127.0.0.1", port), timeout=5.0)
+        try:
+            token = server.session_token
+            headers = (
+                "POST /api/list_library HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{port}\r\n"
+                f"X-DocHarvest-Token: {token}\r\n"
+                "Content-Type: application/json\r\n"
+                "Content-Length: 999999999999\r\n"
+                "\r\n"
+            )
+            sock.sendall(headers.encode("ascii"))
+            status_line = sock.recv(4096).split(b"\r\n", 1)[0]
+            assert b" 413 " in status_line, status_line
         finally:
             sock.close()
         assert bridge.get_system_info_calls == 0

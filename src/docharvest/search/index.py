@@ -408,34 +408,17 @@ class SearchIndex:
     def _parse_sections(content: str) -> list:
         """Split markdown content into sections by ``#``/``##`` headings.
 
+        Uses the shared code-fence-aware splitter, so a ``#`` comment inside a
+        ```/~~~ block never starts a section.
+
         Returns:
             list[tuple[str, str]]: ``(heading_text, section_content)`` pairs.
             The first section may have an empty heading (content before
             the first heading).
         """
-        if not content or not content.strip():
-            return [("", "")]
+        from docharvest.splitter import parse_markdown_sections
 
-        # Match ## or # headings.
-        pattern = re.compile(r"^(#{1,2})\s+(.+?)$", re.MULTILINE)
-        parts = list(pattern.finditer(content))
-
-        if not parts:
-            return [("", content)]
-
-        sections = []
-        for i, match in enumerate(parts):
-            next_start = parts[i + 1].start() if i + 1 < len(parts) else len(content)
-            body = content[match.end():next_start].strip()
-            heading = match.group(2).strip()
-            sections.append((heading, f"## {heading}\n\n{body}"))
-
-        # Prepend any content that appeared before the first heading.
-        preamble = content[: parts[0].start()].strip()
-        if preamble:
-            sections.insert(0, ("", preamble))
-
-        return sections or [("", content)]
+        return parse_markdown_sections(content, levels=(1, 2))
 
     # ------------------------------------------------------------------
     # Searching

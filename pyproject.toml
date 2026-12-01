@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "docharvest"
-version = "11.6.0"
+version = "11.6.1"
 description = "DocHarvest — Turn any documentation site into LLM-ready Markdown, vector RAG JSONL, llms.txt, and styled offline PDFs. Zero-config CLI, React desktop GUI & FastMCP server."
 readme = "README.md"
 license = {text = "MIT"}
@@ -33,7 +33,7 @@ dependencies = [
     "beautifulsoup4>=4.11.0",
     "markdownify>=0.11.0",
     "lxml>=4.9.0",
-    "mcp>=1.2.0",
+    "mcp>=1.2.0,<3.0.0",
     "textual>=0.60",
     "pyperclip>=1.8.0",
     "pywebview>=6.2.1",
@@ -45,7 +45,7 @@ dependencies = [
 # `pip install "docharvest[mcp]"` instructions keep resolving;
 # the SDK ships as a base dependency because `uvx docharvest mcp`
 # installs no extras.
-mcp = ["mcp>=1.2.0"]
+mcp = ["mcp>=1.2.0,<3.0.0"]
 render = ["playwright>=1.40.0"]
 js = ["playwright>=1.40.0"]
 # The pytest packages below are pinned identically to [dependency-groups].dev;

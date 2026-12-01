@@ -52,6 +52,7 @@ export function App() {
   // Modal State
   const [readerDomain, setReaderDomain] = useState<string | null>(null)
   const [exportDomain, setExportDomain] = useState<string | undefined>(undefined)
+  const [diffDomain, setDiffDomain] = useState<string | undefined>(undefined)
 
   // Fetch system info and check tour on mount
   useEffect(() => {
@@ -158,6 +159,16 @@ export function App() {
     setActiveTab("export")
   }
 
+  const handleOpenDiffFromStudio = (domain: string) => {
+    setDiffDomain(domain)
+    setActiveTab("diff")
+  }
+
+  const handleOpenExportFromStudio = (domain: string) => {
+    setExportDomain(domain)
+    setActiveTab("export")
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background font-sans text-foreground">
       {/* Collapsible Modern Sidebar */}
@@ -179,6 +190,8 @@ export function App() {
           <CaptureStudio
             onCaptureCompleted={refreshLibrary}
             onOpenDocReader={setReaderDomain}
+            onOpenDiff={handleOpenDiffFromStudio}
+            onOpenExport={handleOpenExportFromStudio}
           />
         )}
         {activeTab === "library" && (
@@ -197,7 +210,7 @@ export function App() {
           />
         )}
         {activeTab === "diff" && (
-          <DiffView library={library} onOpenDocReader={setReaderDomain} />
+          <DiffView library={library} selectedDomain={diffDomain} onOpenDocReader={setReaderDomain} />
         )}
         {activeTab === "export" && (
           <ExportView library={library} selectedDomain={exportDomain} />

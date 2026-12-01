@@ -260,6 +260,7 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
     setTelemetry,
     setIsCapturing,
     setIsComplete,
+    setCaptureError,
     setLastDomain,
     timerRef,
   }

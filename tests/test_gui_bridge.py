@@ -30,7 +30,8 @@ def test_bridge_detect_mocked(monkeypatch):
         name = "gitbook"
         evidence = "mock evidence"
 
-        def discover_urls(self, url):
+        def discover_urls(self, url, sess):
+            assert sess is not None
             return ["https://docs.example.com/v1/a", "https://docs.example.com/v2/b"]
 
     monkeypatch.setattr(
@@ -45,10 +46,29 @@ def test_bridge_detect_mocked(monkeypatch):
     assert "v2" in res["site_versions"]
 
 
+def test_bridge_detect_discover_urls_error_is_surfaced(monkeypatch):
+    """A discover_urls failure must be reported, not swallowed by `except Exception: pass`."""
+    class FakeProvider:
+        name = "generic"
+        evidence = "mock evidence"
+
+        def discover_urls(self, url, sess):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(
+        "docharvest.gui.bridge.detect_provider",
+        lambda url, sess: FakeProvider(),
+    )
+    bridge = ApiBridge()
+    res = bridge.detect("https://docs.example.com/")
+    assert res["success"] is False
+    assert "boom" in res["error"]
+
+
 def test_bridge_system_info():
     bridge = ApiBridge()
     info = bridge.get_system_info()
-    assert info["version"] == "11.6.0"
+    assert info["version"] == "11.6.1"
     assert info["name"] == "DocHarvest"
     assert "DocHarvest Engine" in info["engine"]
     assert info["author"] == "Rohan Shetty"
@@ -101,6 +121,79 @@ def test_bridge_export_doc_not_found(tmp_path):
     res = bridge.export_doc("non-existent-domain", "md", custom_path=str(tmp_path))
     assert res["success"] is False
     assert "not found" in res["error"].lower()
+
+
+def test_bridge_export_doc_invalid_domain_rejects_without_creating_out(tmp_path):
+    """Exporting with an empty/invalid domain must fail before out_base is created."""
+    bridge = ApiBridge()
+    out = tmp_path / "must-not-exist" / "exports"
+    res = bridge.export_doc("", "md", custom_path=str(out))
+    assert res["success"] is False
+    assert "Domain is required" in res["error"]
+    # The client-supplied custom_path must not be created on a rejected export.
+    assert not out.exists()
+    # And no root may be registered for it.
+    assert not any(str(out.resolve()) in str(r) for r in bridge._allowed_roots())
+
+
+def test_bridge_export_doc_unsupported_format_rejects_before_out_base(tmp_path):
+    """Unsupported formats must be rejected before out_base is created or registered."""
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    storage.save_doc(
+        domain="docs.example.com",
+        content="# Example\n\nBody",
+        url="https://docs.example.com/",
+        title="Example",
+        pages=1,
+        provider="generic",
+        new_pages=1,
+        size_kb=1.0,
+    )
+    bridge = ApiBridge(storage_manager=storage)
+    out = tmp_path / "never" / "created"
+    res = bridge.export_doc("docs.example.com", "docx", custom_path=str(out))
+    assert res["success"] is False
+    assert "Unsupported format" in res["error"]
+    assert not out.exists()
+    assert not any(str(out.resolve()) in str(r) for r in bridge._allowed_roots())
+
+
+def test_bridge_export_doc_does_not_register_whole_custom_path_root(tmp_path):
+    """Only the exact produced artifact joins _extra_roots, never custom_path's parent."""
+    from docharvest.storage import StorageManager
+
+    # Library base and export target are siblings so the custom_path is
+    # genuinely outside the library root.
+    lib_base = tmp_path / "library"
+    storage = StorageManager(base_dir=lib_base)
+    storage.save_doc(
+        domain="docs.example.com",
+        content="# Example\n\nBody",
+        url="https://docs.example.com/",
+        title="Example",
+        pages=1,
+        provider="generic",
+        new_pages=1,
+        size_kb=1.0,
+    )
+    bridge = ApiBridge(storage_manager=storage)
+    out = tmp_path / "user-chosen"
+    out.mkdir(parents=True, exist_ok=True)
+    res = bridge.export_doc("docs.example.com", "md", custom_path=str(out))
+    assert res["success"] is True, res
+    roots = [str(r) for r in bridge._allowed_roots()]
+
+    exported = str(Path(res["path"]).resolve())
+    assert exported in roots, "the produced artifact (file) must be openable"
+    # The whole user-supplied directory must NOT be a root: reading a sibling
+    # file inside it stays outside the library.
+    assert str(out.resolve()) not in roots, "custom_path dir itself must not become a root"
+    sibling = out / "sneaky.txt"
+    sibling.write_text("secret", encoding="utf-8")
+    read = bridge.read_file(str(sibling))
+    assert read.get("success") is False, "sibling files under custom_path stay unreachable"
 
 
 # ── Cancel/reset worker-lifecycle race regression tests ─────────────────────

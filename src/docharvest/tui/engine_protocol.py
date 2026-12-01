@@ -36,6 +36,8 @@ class CaptureOptions:
     local_dir: Path | None = None         # default ./<domain>-docs/
     snapshot: bool = True                 # snapshot previous before overwrite
     timeout: float = 20.0
+    render: bool = False                  # render client-side JS (headless browser)
+    cancel_check: Callable[[], bool] | None = None  # cooperative cancellation
 
 
 @dataclass(frozen=True)

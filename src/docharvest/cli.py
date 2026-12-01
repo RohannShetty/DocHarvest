@@ -26,7 +26,7 @@ from pathlib import Path
 try:
     from . import __version__
 except ImportError:  # pragma: no cover - direct-script fallback
-    __version__ = "11.6.0"
+    __version__ = "11.6.1"
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
@@ -164,7 +164,9 @@ def cmd_capture(args) -> int:
         "output_mode": args.output,
         "local_dir": str(args.output_dir) if args.output_dir else None,
         "snapshot": False if args.no_snapshot else None,
-        "render": getattr(args, "render", False),
+        # None when the flag is absent so `render = true` in config/presets
+        # is preserved instead of being stomped by an implicit False.
+        "render": getattr(args, "render", None),
     }
 
     try:
@@ -254,7 +256,14 @@ def cmd_capture(args) -> int:
             else:
                 rag_dest = base_out / f"{path_name}_rag.jsonl"
             rag_dest.parent.mkdir(parents=True, exist_ok=True)
-            export_to_jsonl(domain, StoragePageSource(storage, domain), str(rag_dest))
+            # Local-only captures leave the library untouched; read the page
+            # tree the capture just wrote under result.local_path rather than
+            # the empty library storage.
+            if result.library_path is None and result.local_path is not None:
+                source = _LocalPageTree(Path(result.local_path) / "pages")
+            else:
+                source = storage
+            export_to_jsonl(domain, StoragePageSource(source, domain), str(rag_dest))
             if rag_dest.exists():
                 print(f"  📄 RAG JSONL:   {rag_dest}")
             else:
@@ -325,6 +334,36 @@ def _cmd_capture_batch(urls: list[str], options) -> int:
 def _export_root(result) -> Path:
     """Return the output root a post-capture export should land in."""
     return Path(result.local_path or result.library_path or Path.cwd())
+
+
+class _LocalPageTree:
+    """StorageManager-like view over a local ``pages/`` tree.
+
+    A ``--output local`` capture never writes the library, so its pages live
+    only under ``./<domain>-docs/pages``. This adapter lets
+    :func:`export_to_jsonl` reuse :class:`StoragePageSource` against that
+    directory instead of reading the (empty) library storage.
+    """
+
+    def __init__(self, pages_dir: Path) -> None:
+        self._pages_dir = pages_dir
+
+    def list_pages(self, domain: str) -> list[str]:
+        if not self._pages_dir.is_dir():
+            return []
+        return sorted(
+            p.relative_to(self._pages_dir).as_posix()
+            for p in self._pages_dir.rglob("*.md")
+            if p.is_file()
+        )
+
+    def load_page(self, domain: str, relpath: str) -> str | None:
+        target = (self._pages_dir / relpath).resolve()
+        try:
+            target.relative_to(self._pages_dir.resolve())
+        except ValueError:
+            return None
+        return target.read_text(encoding="utf-8") if target.is_file() else None
 
 
 def cmd_search(args) -> int:
@@ -551,13 +590,13 @@ def cmd_config(args) -> int:
 def cmd_init(args) -> int:
     """Install the DocHarvest MCP server into a known client configuration."""
     from .installers import (
+        InstallError,
         ServerSpec,
+        apply,
         build_deeplink,
         get_client,
-        render_config,
-        target_path,
+        plan,
     )
-    from .storage.manager import atomic_write_text
 
     try:
         client = get_client(args.client)
@@ -569,38 +608,41 @@ def cmd_init(args) -> int:
         if spec.remote and not client.supports_remote:
             raise ValueError(f"{client.name} does not support remote MCP registrations")
 
-        path = target_path(client)
         if client.family == "deeplink":
             print(build_deeplink(client.deeplink_host or client.name, spec))
             return 0
         if client.family == "command":
             print(client.command_hint or "Run: docharvest mcp")
             return 0
-        if path is None:
-            raise ValueError(f"{client.name} has no writable configuration path")
 
-        existing = path.read_text(encoding="utf-8") if path.exists() else None
-        rendered = render_config(client, spec, existing, force=args.force)
+        prepared = plan(
+            client.name,
+            path=getattr(args, "path", None),
+            force=args.force,
+            workspace=True,
+            spec=spec,
+        )
         if args.dry_run:
-            print(f"Would write: {path}")
-            print(rendered, end="")
+            print(f"Would write: {prepared.path}")
+            print(prepared.rendered, end="")
             return 0
-        atomic_write_text(path, rendered)
-        print(f"Installed DocHarvest MCP config for {client.name}: {path}")
+        apply(prepared)
+        print(f"Installed DocHarvest MCP config for {client.name}: {prepared.path}")
         print("Server command: docharvest mcp")
         return 0
-    except (OSError, ValueError) as exc:
+    except (InstallError, OSError, ValueError) as exc:
         print(f"Cannot install MCP config: {exc}", file=sys.stderr)
         return 1
 
 
 def cmd_agent_init(args) -> int:
-    """MCP install for the JSON client family (``docharvest setup``).
+    """User-level MCP install (``docharvest setup``).
 
-    Dry-run by default; ``--apply`` writes. ``docharvest init`` already exists
-    with write-by-default semantics, so this spike does not reuse that name.
+    Dry-run by default; ``--apply`` writes. ``docharvest init`` installs into
+    a project/workspace path with write-by-default semantics, while ``setup``
+    resolves the client's OS-specific user-level config file.
     """
-    from .mcpinstall import InstallError, apply, detect, plan
+    from .installers import InstallError, apply, detect, plan
 
     if args.client == "auto":
         for client, path in detect().items():
@@ -618,8 +660,8 @@ def cmd_agent_init(args) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Would write: {prepared.path}")
     if not getattr(args, "apply", False):
+        print(f"Would write: {prepared.path}")
         print(prepared.rendered, end="")
         print("\nDry run: nothing written. Re-run with --apply to write.")
         return 0
@@ -699,8 +741,11 @@ def cmd_mcp(args) -> int:
         print("MCP functionality requires the 'mcp' package.", file=sys.stderr)
         print("Install it with: pip install docharvest[mcp]", file=sys.stderr)
         return 1
-    profile = getattr(args, "profile", "minimal")
-    if profile == "minimal":
+    profile = getattr(args, "profile", "full")
+    # The `full` (12-tool) surface is the default advertised by server.json
+    # (toolCount 12), SKILL.md, and installers.py; only non-default profiles
+    # need to be forwarded explicitly.
+    if profile == "full":
         mcp_main()
     else:
         mcp_main(profile=profile)
@@ -794,7 +839,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="Don't snapshot the previous capture before overwriting")
     cap.add_argument("--preset", default=None, metavar="NAME",
                      help="Use a named [presets.<name>] entry from config")
-    cap.add_argument("--render", action="store_true", default=False,
+    cap.add_argument("--render", action="store_true", default=None,
                      help="Render JavaScript with headless browser (requires 'docharvest[render]')")
     cap.add_argument("--rag", action="store_true", default=False,
                      help="Export vector RAG JSONL dataset after capture")
@@ -897,8 +942,8 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument(
         "--profile",
         choices=("minimal", "full"),
-        default="minimal",
-        help="Tool schema profile (default: minimal; use full for every tool)",
+        default="full",
+        help="Tool schema profile (default: full — every tool; use minimal for core retrieval only)",
     )
     mp.set_defaults(func=cmd_mcp)
 
@@ -948,7 +993,10 @@ def main(argv: list[str] | None = None) -> int:
     if first in ("--gui", "-gui"):
         argv[0] = "gui"
     elif first in ("--mcp", "-mcp"):
-        return cmd_mcp(None)
+        # Rewrite to the `mcp` subcommand so --profile (and any future
+        # flags) are parsed exactly like `docharvest mcp --profile ...`,
+        # instead of silently dropping everything after --mcp.
+        argv[0] = "mcp"
     elif first in ("--tui", "-tui"):
         return _launch_tui()
 

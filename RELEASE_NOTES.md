@@ -1,87 +1,79 @@
-# DocHarvest v11.6.0
+# DocHarvest v11.6.1
 
-Canonical identity, stable addressing, agency-grade dashboard UI redesign, and comprehensive brand alignment. This release resolves cross-subsystem addressing divergences, ensures deterministic page path and manifest synchronization, eliminates search index and concept graph collisions, hardens markdown chunking inside code fences, guarantees platform-agnostic Windows CRLF delimiter handling, and introduces a high-frequency virtualized streaming engine with a tool-grade React GUI.
-
-### ✨ Features & Capabilities
-
-- **High-Frequency Virtualized Streaming Engine**: Replaced unbuffered React
-  state updates with a fixed-capacity mutable `RingBuffer` (5,000 entries) and
-  a 60Hz `requestAnimationFrame` flush loop in `useCaptureStream`, paired with a
-  zero-dependency 24px virtualized row windowing hook (`useVirtualizer`) with
-  CSS `contain: strict`. High-throughput crawls run smoothly with zero UI freeze.
-
-- **Decoupled CaptureStudio Architecture**: Decomposed the legacy 1,274-line
-  monolith into modular, single-responsibility components (`UrlCommandBar`,
-  `CrawlConfigPanel`, `TelemetryStrip`, `LiveLogStream`, `CompletionBanner`,
-  and `index.tsx`), reducing the orchestrator to under 185 lines.
-
-- **Global Library Caching**: Introduced `useLibrary` hook to manage library
-  state and mutations, eliminating redundant Python bridge calls and screen
-  flicker on tab switches.
-
-- **Tool-Grade Brand & Geometry Discipline**: Strictly enforced `--radius: 0px`,
-  the `--bond` neutral surface ladder, hairline dividers, and monospaced tabular
-  numbers (`tabular-nums font-mono`) across `LibraryView`, `SearchView`, `DiffView`,
-  `SettingsView`, and `AppSidebar`. Replaced decorative `Sparkles` icons and AI
-  design clichés with semantic Lucide iconography.
-
-- **Composed Surface Primitives**: Added reusable `EmptyState` and normalized
-  zero-radius `Skeleton` components.
-
-- **Canonical Domain Resolution**: Introduced `canonical_domain()` in
-  `providers.base` with deterministic normalization (scheme stripping, trailing
-  slash stripping, lowercase normalization, default port `:80`/`:443` elimination,
-  and custom port preservation). Integrated across `StorageManager`,
-  `SearchIndex`, `VersionManager`, MCP server, and CLI to eliminate fragmented
-  storage directories and split indexes.
-
-- **Synchronized Manifest (`llms.txt`)**: Aligned `build_manifest()` links 1:1
-  with disk-written page files, ensuring AI agents and tools can resolve every
-  listed page path directly.
-
-- **URL-Aware Page Resolution**: Extended `StorageManager.load_page()` and MCP
-  `read_doc` to accept canonical source URLs directly alongside disk-relative
-  paths.
-
-- **Concept Graph Direct ID Lookup**: Added direct `node.id` matching to
-  `DocGraph.query()` and `get_related_concepts()`, with duplicate heading node
-  disambiguation and cross-file endpoint reference tracking (`referenced_in`).
-
-- Canonical version bumped across all packages, frontend GUI assets, showcase
-  docs, and test suites to `11.6.0` with zero drift verified.
-
+A security, correctness, and packaging release from the Thermos remediation audit. Capture formats, the storage layout, CLI commands, and MCP tool names are unchanged; this release closes gaps between the documented contracts and the shipped behavior.
 
 ### 🐛 Bug Fixes & Hardening
 
-- **Code-Fence Aware Markdown Chunking**: Fixed heading splitter in `splitter.py`
-  and MCP `_extract_topic_bounded` by tracking code fences (```` ``` ```` / `~~~`).
-  Python and shell comments (`# comment`) inside code blocks are no longer
-  mistaken for section headings.
+- **Loopback RPC hardening.** The GUI bridge now enforces a 22-method allowlist,
+  requires a per-process session token for no-Origin POSTs, rejects request
+  bodies over 1 MB, and serializes shared bridge state under a lock.
 
-- **Windows CRLF Delimiter Normalization**: Hardened `_parse_pages_from_text()`
-  in `api.py` with multi-line regex accepting `\r?\n` line endings, preventing
-  multi-page document collapse on Windows systems.
+- **Export confinement.** `export_doc` validates the domain and format before
+  touching the output root and registers only the exact artifact files it
+  wrote. File/folder helpers remain confined to the library.
 
-- **Brand & CLI Alignment**: Aligned all user-facing CLI strings, help texts,
-  and error messages to `docharvest`, while retaining `gitbook-dl` as a
-  first-class backward-compatible command alias in `pyproject.toml`.
+- **Discovery errors are visible.** URL discovery receives the shared HTTP
+  session and no longer swallows every exception.
+
+- `read_doc` reports a missing requested path or version as `found: false`
+  instead of silently returning `docs.md`; version-aware page reads work.
+
+- `export_docs` implements `format="pdf"` and rejects unsupported formats
+  explicitly instead of returning Markdown.
+
+- Tools are registered by profile at startup rather than by mutating
+  `mcp._tool_manager`. The default profile is `full` (12 tools), matching
+  `server.json`, `SKILL.md`, and the bundled skill; `--mcp --profile` forwards
+  to the server.
+
+- `find_docs` matches only `domain`, `url`, `title`, and `provider`.
+
+- Batch captures complete per item without waiting for the 10-minute timeout,
+  error banners dismiss, and Diff/Export views stay in sync with the selected
+  domain.
+
+- Counts no longer render `undefined`; Mermaid graphs use collision-free IDs,
+  escaped labels, real matched edges, and no fabricated `contains` links.
+
+- One `CAPTURE_DEFAULTS` schema drives CLI, config, bridge, engine, TUI, and GUI
+  defaults. `--render` no longer overwrites config presets, `--output local
+  --rag` reads the local page tree, and cancellation returns promptly without
+  reporting an abort after post-persistence events.
+
+- The TUI exposes render and cancel-check parity with the CLI/bridge.
+
+- Initial `save_doc` materializes `versions/v1.0.0.md` and standardizes the
+  `v` prefix; snapshots compare against the latest pointer, and reconciliation
+  no longer loses an explicit latest version.
+
+- Domain locks use canonical domains; JSONL, PDF, and snapshot diffs share one
+  export path; Unicode PDF text and HTML escaping are correct.
+
+- Revalidation stores only validators and resolves `304` bodies from the stored
+  page tree, with delete/rename cleanup. Multiline TOML merges preserve existing
+  comments and settings.
+
+- Provider extraction and discovery live in the base provider and shared
+  `utils.discovery`; the code-fence splitter handles both ``` and `~~~` fences
+  across search, graph, TUI, and security; the doc graph caches by mtime.
 
 
 ### ⚡ Performance & Architecture
 
-- **Deterministic Query-Aware Page Paths**: Upgraded `page_relpath()` in
-  `output_contract.py` to deterministically encode URL query parameters using
-  `__q_<key>_<val>` conventions, preserving query-differentiated pages (such as
-  API versions) without arbitrary `-2` collision suffixes.
+- The `docharvest setup` JSON installer is folded into `installers.py`; `init`
+  and `setup` share one planner/writer with OS-aware Claude Desktop, Cursor, and
+  Windsurf paths, dry-run/apply, `--force`, and parse-back rollback.
 
-- **Collision-Free Search Sections**: Disambiguated duplicate markdown headings
-  in SQLite FTS5 search indexing via ordinal slugging (`#heading`, `#heading__2`),
-  preventing silent section deletion on `UNIQUE(url, section_heading)` constraints.
+- `python -m docharvest` now propagates the CLI exit code.
 
-- **Seed Version Materialization**: Standardized snapshot semver normalization
-  with consistent `"v"` prefixing (`v1.0.0`), enabling diffing against initial
-  seed versions before subsequent snapshots are captured.
+- Release artifacts use the `docharvest-*` names, the Docker entrypoint is
+  `docharvest`, and the compose image tag tracks the package version.
+
+- CI now runs the showcase test suite and the frontend node tests.
+
+- Stale audit/spike artifacts, the broken `impeccable` hooks/agents, and the
+  `repomix-architecture.xml` exception in the naming-drift test.
 
 
 ---
-**Full Changelog**: https://github.com/RohannShetty/DocHarvest/compare/v11.5.1...v11.6.0
+**Full Changelog**: https://github.com/RohannShetty/DocHarvest/compare/v11.6.0...v11.6.1

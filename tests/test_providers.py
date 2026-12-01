@@ -479,3 +479,92 @@ class TestContentExtraction:
         html = '<html><body><main><h1>Title ¶</h1><p>Content</p></main></body></html>'
         md = GenericProvider._extract_md_from_html(html)
         assert "¶" not in md
+
+
+# ════════════════════════════════════════════════════════════════
+#  CONSOLIDATED PIPELINE (P6)
+# ════════════════════════════════════════════════════════════════
+
+
+@pytest.mark.parametrize("provider_cls", [GenericProvider, GitBookProvider])
+def test_path_scope_matches_on_segment_boundaries(provider_cls):
+    """/docs must match /docs/x but never /docsx."""
+    provider = provider_cls()
+    html = (
+        '<a href="/docs/page">ok</a>'
+        '<a href="/docsx/page">wrong</a>'
+        '<a href="/docs">root</a>'
+    )
+    links = provider.extract_links(
+        "https://docs.example.com", html, path_scope="/docs"
+    )
+    assert "https://docs.example.com/docs/page" in links
+    assert "https://docs.example.com/docs" in links
+    assert not any("/docsx/" in url for url in links)
+
+
+class _FakeSitemapResponse:
+    def __init__(self, status_code: int, body: bytes):
+        self.status_code = status_code
+        self.content = body
+        self.text = body.decode("utf-8", "replace")
+        self.headers: dict[str, str] = {}
+
+
+class _FakeSitemapSession:
+    def __init__(self, routes: dict[str, bytes]):
+        self.routes = routes
+        self.calls: list[str] = []
+
+    def get(self, url, *args, **kwargs):
+        self.calls.append(url)
+        body = self.routes.get(url)
+        if body is None:
+            return _FakeSitemapResponse(404, b"")
+        return _FakeSitemapResponse(200, body)
+
+
+def test_provider_discovery_expands_sitemap_index():
+    """A sitemapindex must yield its child sitemap's pages (not the index refs)."""
+    index = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<sitemap><loc>https://docs.example.com/sub.xml</loc></sitemap>"
+        "</sitemapindex>"
+    ).encode()
+    sub = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://docs.example.com/guide</loc></url>"
+        "</urlset>"
+    ).encode()
+    session = _FakeSitemapSession(
+        {
+            "https://docs.example.com/sitemap.xml": index,
+            "https://docs.example.com/sub.xml": sub,
+        }
+    )
+
+    urls = DocusaurusProvider().discover_urls("https://docs.example.com", session)
+
+    assert "https://docs.example.com/guide" in urls
+    assert "https://docs.example.com/sub.xml" not in urls
+
+
+def test_provider_discovery_reads_gzipped_sitemap():
+    """A .gz sitemap (served when sitemap.xml 404s) must be decoded."""
+    import gzip
+
+    urlset = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://docs.example.com/compressed</loc></url>"
+        "</urlset>"
+    ).encode()
+    session = _FakeSitemapSession(
+        {"https://docs.example.com/sitemap.xml.gz": gzip.compress(urlset)}
+    )
+
+    urls = DocusaurusProvider().discover_urls("https://docs.example.com", session)
+
+    assert "https://docs.example.com/compressed" in urls

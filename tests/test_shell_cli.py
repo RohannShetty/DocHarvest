@@ -255,7 +255,8 @@ class TestHistoryAndDiff:
         sm = StorageManager(base_dir=tmp_path)
         sm.save_doc(domain="d.com", content="C", url="u", title="T",
                     pages=1, provider="g", new_pages=1, size_kb=0.1)
-        VersionManager(sm).snapshot("d.com")
+        sm.latest_path("d.com").write_text("C2", encoding="utf-8")
+        VersionManager(sm).snapshot("d.com")  # v1.0.1
 
         assert cli.main(["history", "d.com"]) == 0
         out = capsys.readouterr().out
@@ -345,6 +346,30 @@ def test_render_without_playwright_reports_clean_error(
     err = capsys.readouterr().err
     assert "Playwright" in err
     assert "docharvest[render]" in err
+
+
+def test_render_true_in_preset_is_preserved_without_the_flag(
+    isolated_env, fake_capture, monkeypatch
+):
+    """`render = true` in a config preset must survive when --render is absent.
+
+    The flag used to default to False and overwrite the preset value through
+    cli_overrides; it now defaults to None ("not provided").
+    """
+    from docharvest.utils import renderer
+
+    monkeypatch.setattr(renderer, "is_render_available", lambda: True)
+    (isolated_env / "docharvest.toml").write_text(
+        '[presets.rendered]\n'
+        'url = "https://docs.example.com/"\n'
+        "render = true\n",
+        encoding="utf-8",
+    )
+
+    rc = cli.main(["capture", "--preset", "rendered"])
+
+    assert rc == 0
+    assert fake_capture["options"].render is True
 
 
 class TestBatchCli:

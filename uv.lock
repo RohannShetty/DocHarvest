@@ -596,7 +596,7 @@ wheels = [
 
 [[package]]
 name = "docharvest"
-version = "11.6.0"
+version = "11.6.1"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -643,8 +643,8 @@ requires-dist = [
     { name = "fpdf2", specifier = ">=2.8.8" },
     { name = "lxml", specifier = ">=4.9.0" },
     { name = "markdownify", specifier = ">=0.11.0" },
-    { name = "mcp", specifier = ">=1.2.0" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.2.0" },
+    { name = "mcp", specifier = ">=1.2.0,<3.0.0" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.2.0,<3.0.0" },
     { name = "playwright", marker = "extra == 'js'", specifier = ">=1.40.0" },
     { name = "playwright", marker = "extra == 'render'", specifier = ">=1.40.0" },
     { name = "pyperclip", specifier = ">=1.8.0" },

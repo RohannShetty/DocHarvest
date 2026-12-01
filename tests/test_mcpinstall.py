@@ -1,4 +1,4 @@
-"""Spike 028: one-command MCP installer (JSON family)."""
+"""One-command MCP installer (JSON family)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from docharvest import cli, mcpinstall
+from docharvest import cli, installers as mcpinstall
 
 
 def _read(path):

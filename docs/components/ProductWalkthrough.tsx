@@ -90,7 +90,7 @@ export function ProductWalkthrough() {
                 {OUTPUT_TREE}
               </pre>
               <div className="border-t border-rule px-4 pt-3 font-mono text-[0.7rem] text-ink-3">
-                one page's frontmatter
+                one page&apos;s frontmatter
               </div>
               <pre className="overflow-x-auto px-4 pb-4 pt-2 font-mono text-xs leading-relaxed text-ink-2">
                 {FRONTMATTER}

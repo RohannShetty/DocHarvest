@@ -1,4 +1,4 @@
-"""URL discovery helpers for GitBook Downloader v6.
+"""URL discovery helpers for DocHarvest v6.
 
 Provides methods to discover documentation URLs from *llms.txt* files and
 *sitemap.xml* files, plus normalisation and classification utilities.

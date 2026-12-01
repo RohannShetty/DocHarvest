@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Automated Release Notes & Cryptographic Checksum Generator for DocHarvest / GitBook Downloader.
+Automated Release Notes & Cryptographic Checksum Generator for DocHarvest.
 
 Features:
 1. Parses `CHANGELOG.md` for target release tag and extracts overview + categorized changes.
@@ -114,6 +114,7 @@ def parse_and_categorize_changelog(raw_section: str) -> Dict[str, List[str]]:
 
     lines = raw_section.splitlines()
     current_cat: Optional[str] = None
+    current_explicit = False
     current_bullet_lines: List[str] = []
     summary_lines: List[str] = []
 
@@ -160,7 +161,10 @@ def parse_and_categorize_changelog(raw_section: str) -> Dict[str, List[str]]:
             return
         entry = "\n".join(bullet_lines).rstrip()
         bullet_cat = classify_by_keywords(entry)
-        target_cat = bullet_cat or header_cat or "features"
+        # An explicit subheading is the author's intent; keyword classification
+        # only fills in for unheaded/emoji-headed releases. Otherwise a bullet
+        # such as "Export confinement" under "### Security" lands in features.
+        target_cat = (header_cat if current_explicit else None) or bullet_cat or header_cat or "features"
         categories[target_cat].append(entry)
 
     for line in lines:
@@ -175,10 +179,20 @@ def parse_and_categorize_changelog(raw_section: str) -> Dict[str, List[str]]:
             flush_bullet(current_cat, current_bullet_lines)
             current_bullet_lines = []
             header_lower = stripped.lower()
+            header_text = stripped.lstrip("#").strip().lower()
+            # Only the documented section names own their bullets. Emoji-led
+            # "all changes" headings keep the per-bullet keyword classifier so
+            # a mixed section still lands in all three output sections.
+            explicit_header = bool(
+                re.match(
+                    r"^(added|fixed|performance|changed|security|removed|deprecated)\b",
+                    header_text,
+                )
+            )
 
             if any(k in header_lower for k in ["fix", "bug", "harden", "security", "lock", "safety"]):
                 current_cat = "fixes"
-            elif any(k in header_lower for k in ["perf", "speed", "architect", "change", "refactor", "engine", "scale"]):
+            elif any(k in header_lower for k in ["perf", "speed", "architect", "change", "refactor", "engine", "scale", "remov", "cleanup"]):
                 current_cat = "performance"
             elif any(k in header_lower for k in ["add", "feat", "improv", "ui", "rag", "pdf", "export", "studio", "new"]):
                 current_cat = "features"
@@ -187,6 +201,7 @@ def parse_and_categorize_changelog(raw_section: str) -> Dict[str, List[str]]:
                 flush_summary()
                 categories["summary"].append(f"**{clean_header}**")
                 current_cat = None
+            current_explicit = explicit_header
             continue
 
         # Check if line is a top-level bullet (starts with `- ` or `* `, not indented)
@@ -352,7 +367,7 @@ def build_release_markdown(
         out.append("# Linux / macOS integrity verification:")
         out.append("sha256sum -c SHA256SUMS.txt\n")
         out.append("# Windows PowerShell integrity verification:")
-        out.append("Get-FileHash -Algorithm SHA256 gitbook-dl-windows-latest.exe")
+        out.append("Get-FileHash -Algorithm SHA256 docharvest-windows-latest.exe")
         out.append("```\n")
 
     # Comparison Footer

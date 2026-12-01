@@ -292,6 +292,20 @@ def test_start_capture_render_without_playwright_is_rejected(tmp_path, monkeypat
     assert "Playwright" in (res.get("error") or "")
 
 
+def test_get_lock_status_matches_port_qualified_domain(tmp_path):
+    """Bridge lock lookup must match localhost:3000, not its sanitized stem."""
+    from docharvest.gui.bridge import ApiBridge
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    bridge = ApiBridge(storage_manager=storage)
+    with storage.domain_lock("localhost:3000"):
+        res = bridge.get_lock_status("localhost:3000")
+        assert res["success"] is True
+        assert res["domain_locked"] is True
+        assert res["target_lock"]["domain"] == "localhost:3000"
+
+
 def test_config_locations_are_openable(tmp_path, monkeypatch):
     """Both config files (global and project) must be reachable by the
     Settings 'Open folder' action, even when the project config is outside

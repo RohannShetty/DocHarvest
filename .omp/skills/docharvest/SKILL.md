@@ -30,7 +30,7 @@ Local documentation harvester exposed over MCP as the `docharvest` server
    root.
 5. If none of the tools above appear in your tool list, the MCP server is not
    connected. Fall back to the CLI (`docharvest capture <url>`,
-   `gitbook-dl search "<query>"`, `gitbook-dl list`) and tell the user to
+   `docharvest search "<query>"`, `docharvest list`) and tell the user to
    reload or reconnect the server in their own harness after its MCP config
    file changes (on Oh My Pi that is `/mcp reload` after `./.omp/mcp.json`).
 

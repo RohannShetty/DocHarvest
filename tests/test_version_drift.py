@@ -1,6 +1,7 @@
 """Version drift regression.
 
-Single source of truth for DocHarvest version: ``11.1.1``.
+Single source of truth for DocHarvest's version: ``CANONICAL_VERSION`` below
+(currently ``11.6.1``).
 
 This test fails if any of the canonical reference files drift from that value.
 The list below is curated (not a grep over the whole tree) so that:
@@ -8,17 +9,17 @@ The list below is curated (not a grep over the whole tree) so that:
 - ``CHANGELOG.md`` is allowed to mention historical versions (out of scope).
 - ``package-lock.json`` lockfile entries like ``@octokit/endpoint@11.0.4`` are
   not DocHarvest version literals (out of scope).
-- ``docs/lib/version.ts`` and ``src/docharvest/__init__.py`` are the
-  canonical sources and MUST equal ``11.1.0`` (we assert equality, not just
-  presence).
-- ``frontend/index.html`` <title> must read ``DocHarvest v11.1.0``.
+- ``docs/lib/version.ts``, ``frontend/src/lib/version.ts`` and
+  ``src/docharvest/__init__.py`` are the canonical sources and MUST equal
+  ``CANONICAL_VERSION`` (we assert equality, not just presence).
+- ``frontend/index.html`` <title> must read ``DocHarvest v<CANONICAL_VERSION>``.
 
-Drift signals (these MUST all read ``11.1.0`` after Phase 1 step 1):
+Drift signals (these MUST all carry ``CANONICAL_VERSION``):
 - README.md version badge.
 - src/docharvest/cli.py direct-script fallback.
 - src/docharvest/gui/bridge.py User-Agent (it must use
-  ``__version__``, not a hardcoded literal — we assert the absence of a
-  hardcoded 9.0.0/10.0.1/11.0.0 token).
+  ``__version__``, not a hardcoded literal — we assert the absence of any
+  stale release token).
 - frontend/src/lib/bridge.ts ``getSystemInfo`` fallback.
 - docs/lib/github.ts fallback recent-commit message (the release fixture).
 """
@@ -31,7 +32,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL_VERSION = "11.6.0"
+CANONICAL_VERSION = "11.6.1"
 
 
 # Files where the value MUST literally equal CANONICAL_VERSION (not just
@@ -64,20 +65,15 @@ MUST_CONTAIN = [
 
 
 # Stale literals that MUST NOT appear in production source after Phase 1.
-# (Allowed in CHANGELOG.md, package-lock.json, and test fixtures that
-# explicitly pin to historical versions.)
+# Generalized beyond the v11 major: any hardcoded ``docharvest/x.y.z`` or
+# quoted version string is stale unless it equals CANONICAL_VERSION (checked
+# per match below). Historical one-offs stay pinned explicitly.
 STALE_LITERAL_PATTERNS = [
-    re.compile(r"docharvest/9\.0\.0"),
-    re.compile(r"docharvest/10\.0\.\d+"),
-    re.compile(r"docharvest/11\.0\.0"),
-    re.compile(r"docharvest/11\.1\.0"),
-    re.compile(r"'11\.0\.0'"),
-    re.compile(r'"11\.0\.0"'),
-    re.compile(r"'11\.1\.0'"),
-    re.compile(r'"11\.1\.0"'),
+    re.compile(r"docharvest/\d+\.\d+\.\d+"),
+    re.compile(r"['\"]\d+\.\d+\.\d+['\"]"),
     re.compile(r"9\.0\.0b1"),
-    # The fallback commit message must not still cite v10.0.1 as a release.
-    re.compile(r"v10\.0\.1 - DocHarvest hotfix"),
+    # The fallback commit message must not still cite a past release.
+    re.compile(r"v\d+\.\d+\.\d+ - DocHarvest hotfix"),
 ]
 
 
@@ -117,11 +113,13 @@ def test_required_files_contain_canonical_version(path: Path) -> None:
 def test_no_stale_version_literal(path: Path) -> None:
     text = _read_text(path)
     for pattern in STALE_LITERAL_PATTERNS:
-        match = pattern.search(text)
-        assert match is None, (
-            f"{path.relative_to(REPO_ROOT)} contains stale version literal "
-            f"{match.group(0)!r} (pattern: {pattern.pattern!r})"
-        )
+        for match in pattern.finditer(text):
+            if CANONICAL_VERSION in match.group(0):
+                continue
+            raise AssertionError(
+                f"{path.relative_to(REPO_ROOT)} contains stale version literal "
+                f"{match.group(0)!r} (pattern: {pattern.pattern!r})"
+            )
 
 
 def test_cli_version_fallback_uses_canonical_value() -> None:
@@ -182,7 +180,13 @@ _HARDCODED_VERSION_ALLOWLIST = {
     REPO_ROOT / "frontend" / "src" / "lib" / "version.ts",
 }
 
-_HARDCODED_VERSION_RE = re.compile(r"""(?<!\d)11\.\d+\.\d+(?!\d)""")
+_HARDCODED_VERSION_RE = re.compile(
+    # A ``v``-prefixed release with a two-digit major anywhere, or an
+    # unprefixed literal in the current major line. Deliberately ignores
+    # snapshot/API ids like ``v1.0.0`` and dependency versions like ``18.3.1``.
+    rf"""(?<![\d.])v[1-9]\d+\.\d+\.\d+(?![\d.])"""
+    rf"""|(?<![\d.]){CANONICAL_VERSION.split('.')[0]}\.\d+\.\d+(?![\d.])"""
+)
 
 
 @pytest.mark.parametrize(
@@ -228,7 +232,7 @@ def test_prebuilt_gui_bundle_matches_canonical_version() -> None:
         "after bumping the version"
     )
 
-    for pattern in (re.compile(r"v11\.\d+\.\d+"),):
+    for pattern in (re.compile(r"v\d+\.\d+\.\d+"),):
         found = {m for m in pattern.findall(text) if m != f"v{CANONICAL_VERSION}"}
         assert not found, (
             f"GUI bundle carries a non-canonical version reference: {sorted(found)}"

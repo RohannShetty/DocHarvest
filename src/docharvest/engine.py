@@ -23,6 +23,7 @@ from docharvest.providers.base import (
     strip_www_prefix,
 )
 from docharvest.utils import create_session
+from docharvest.utils.config import CAPTURE_DEFAULTS
 from docharvest.utils.discovery import discover_from_llms_txt, discover_from_sitemap
 
 logger = logging.getLogger(__name__)
@@ -264,7 +265,7 @@ def _bfs_crawl(
 def stream_download(
     url: str,
     max_pages: int | None = 0,
-    workers: int = 5,
+    workers: int = CAPTURE_DEFAULTS["workers"],
     session: Optional[requests.Session] = None,
     provider: Optional[Provider] = None,
     progress_callback: Optional[callable] = None,
@@ -273,6 +274,7 @@ def stream_download(
     timeout: float = 20.0,
     cancel_check: Optional[callable] = None,
     render: bool = False,
+    min_content_chars: int = CAPTURE_DEFAULTS["min_content_chars"],
 ) -> dict:
     """Download an entire documentation site.
 
@@ -459,7 +461,9 @@ def stream_download(
 
         changed_only = changed_only_enabled()
         if changed_only:
-            session = ConditionalSession(session, load_cache(domain), crawl_urls)
+            session = ConditionalSession(
+                session, load_cache(domain), crawl_urls, domain=domain
+            )
     except Exception:  # noqa: BLE001 - the prototype must never break a capture
         changed_only = False
 
@@ -483,7 +487,18 @@ def stream_download(
             return None, url_to_fetch, "Cancelled"
         try:
             content = ""
-            if render:
+            render_error: str | None = None
+            cached_markdown: str | None = None
+            if changed_only and isinstance(session, ConditionalSession):
+                # Warm the conditional GET once. A 304 resolves to the stored
+                # page Markdown, which is returned as-is (already link-rewritten
+                # and frontmatter-free), skipping provider extraction.
+                session.get(url_to_fetch)
+                cached_markdown = session.revalidated_markdown(url_to_fetch)
+
+            if cached_markdown is not None:
+                content = cached_markdown
+            elif render:
                 try:
                     html = renderer.render_url(url_to_fetch)
                     if hasattr(provider, "_extract_md_from_html"):
@@ -492,20 +507,28 @@ def stream_download(
                         from markdownify import markdownify as md
                         content = md(html, heading_style="ATX").strip()
                 except Exception as exc:
+                    # Remember the failure but do NOT emit an error yet: the
+                    # HTTP fallback below may still succeed, and a rendered
+                    # fallback is not a capture error.
+                    render_error = str(exc)
                     logger.warning("Render failed for %s: %s; falling back to provider extract", url_to_fetch, exc)
-                    if progress_callback:
-                        progress_callback({
-                            "phase": "error",
-                            "url": url_to_fetch,
-                            "error": f"Render failed: {exc}",
-                        })
                     content = provider.extract_content(url_to_fetch, session)
             else:
                 content = provider.extract_content(url_to_fetch, session)
 
             if cancel_check and cancel_check():
                 return None, url_to_fetch, "Cancelled"
-            if not content or len(content.strip()) < 60:
+            if not content or len(content.strip()) < min_content_chars:
+                # Both render and the HTTP fallback failed to produce usable
+                # content: surface ONE error, preferring the render reason.
+                if render_error:
+                    if progress_callback:
+                        progress_callback({
+                            "phase": "error",
+                            "url": url_to_fetch,
+                            "error": f"Render failed: {render_error}",
+                        })
+                    return None, url_to_fetch, f"Render failed: {render_error}"
                 # Diagnostic check for thin content
                 err_detail = "Content too short"
                 try:
@@ -561,15 +584,22 @@ def stream_download(
             if renderer is not None:
                 renderer.close()
     else:
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        executor = ThreadPoolExecutor(max_workers=workers)
+        try:
             futures = {executor.submit(download_one, u): u for u in crawl_urls}
             for future in as_completed(futures):
                 if cancel_check and cancel_check():
+                    # Do NOT use a `with ThreadPoolExecutor` block here: its
+                    # __exit__ calls shutdown(wait=True) and blocks until every
+                    # in-flight request finishes, so a cancel could hang for
+                    # the full network timeout. Shut down without waiting.
                     executor.shutdown(wait=False, cancel_futures=True)
                     raise RuntimeError("Capture aborted by user")
                 content, fetched_url, error = future.result()
                 if content:
                     url_content[fetched_url] = content
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
     if changed_only and isinstance(session, ConditionalSession):
         try:
@@ -653,7 +683,7 @@ def download_urls(
     urls: set[str],
     provider: Provider,
     session: requests.Session,
-    workers: int = 5,
+    workers: int = CAPTURE_DEFAULTS["workers"],
     progress_callback: Optional[callable] = None,
 ) -> dict[str, str]:
     """Download multiple URLs in parallel using the given provider.

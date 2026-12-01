@@ -39,6 +39,8 @@ from .output_contract import CapturedPage, PublishOutcome, utc_now_iso, publish
 from .security import screen_pages
 from .storage.manager import LockHeldError, StorageManager, domain_to_path_name, parse_semver
 from .storage.versioning import VersionManager
+from .providers.base import canonical_domain
+from .utils.config import CAPTURE_DEFAULTS
 
 __all__ = [
     "CaptureError",
@@ -68,17 +70,21 @@ LATEST_ONLY = "@latest"
 class CaptureOptions:
     """Everything a capture needs besides the URL."""
 
-    workers: int = 8                      # parallel fetches
+    # Numeric/behavioural defaults come from the single shared schema in
+    # utils/config.CAPTURE_DEFAULTS (also consumed by config.py and the GUI
+    # bridge), so every surface walks in lockstep.
+    workers: int = CAPTURE_DEFAULTS["workers"]        # parallel fetches
     max_pages: int | None = None          # None = unlimited (0 is INVALID)
     path_scope: tuple[str, ...] = ()      # URL path prefixes to include
     exclude_paths: tuple[str, ...] = ()   # path patterns to skip inside scope
     site_versions: tuple[str, ...] | None = None  # None=all; subset filters
-    output_mode: Literal["both", "library", "local"] = "both"
+    output_mode: Literal["both", "library", "local"] = CAPTURE_DEFAULTS["output_mode"]  # type: ignore[assignment]
     local_dir: Path | None = None         # default ./<domain>-docs/
     snapshot: bool = True                 # snapshot previous before overwrite
-    timeout: float = 20.0
+    timeout: float = CAPTURE_DEFAULTS["timeout"]
     cancel_check: Callable[[], bool] | None = None
     render: bool = False                  # render client-side JS with headless browser
+    min_content_chars: int = CAPTURE_DEFAULTS["min_content_chars"]
 
 
 @dataclass(frozen=True)
@@ -158,7 +164,7 @@ def _configured_min_content_chars() -> int:
             raise ValueError("character count cannot be negative")
         return value
     except (TypeError, ValueError):
-        return int(DEFAULTS["min_content_chars"])
+        return int(CAPTURE_DEFAULTS["min_content_chars"])
 
 
 # ── Validation ──────────────────────────────────────────────────────────
@@ -415,8 +421,9 @@ def capture(
     _validate_options(options)
     emit = progress or (lambda event: None)
 
-    parsed = urlparse(url)
-    domain = parsed.netloc.removeprefix("www.") or "unknown"
+    # Canonical domain: strips scheme/path/www/trailing slash, lowercases, and
+    # normalizes default ports — the exact form storage and search use.
+    domain = canonical_domain(url) or "unknown"
     # Domain as it may safely appear in a file or directory name: identical for
     # ordinary hostnames, rewritten only for names Windows cannot store
     # (e.g. a bare "host:port" dev server).
@@ -465,6 +472,13 @@ def capture(
         if options.cancel_check and options.cancel_check():
             raise CaptureError("Capture aborted by user")
 
+        # Resolve the minimum-content threshold once and hand it to BOTH the
+        # engine (thin-page rejection) and the facade's own post-filter, so the
+        # engine no longer hardcodes "< 60".
+        min_content_chars = options.min_content_chars
+        if min_content_chars == CAPTURE_DEFAULTS["min_content_chars"]:
+            min_content_chars = _configured_min_content_chars()
+
         stream_download = _load_stream_download()
         try:
             try:
@@ -478,9 +492,22 @@ def capture(
                     progress_callback=on_engine_event,
                     cancel_check=options.cancel_check,
                     render=options.render,
+                    min_content_chars=min_content_chars,
                 )
             except TypeError as exc:
-                if "render" in str(exc):
+                if "min_content_chars" in str(exc):
+                    raw = stream_download(
+                        url,
+                        path_scope=list(options.path_scope),
+                        exclude_paths=list(options.exclude_paths),
+                        timeout=options.timeout,
+                        max_pages=options.max_pages,
+                        workers=options.workers,
+                        progress_callback=on_engine_event,
+                        cancel_check=options.cancel_check,
+                        render=options.render,
+                    )
+                elif "render" in str(exc):
                     raw = stream_download(
                         url,
                         path_scope=list(options.path_scope),
@@ -515,7 +542,6 @@ def capture(
             normalize_engine_result(raw, url)
         normalized_page_count = len(pages)
 
-        min_content_chars = _configured_min_content_chars()
         short_count = 0
         if min_content_chars:
             short_count = sum(

@@ -19,7 +19,7 @@ export function useCaptureConfig() {
 
   // Options
   const [maxPages, setMaxPages] = useState<number | string>("")
-  const [workers, setWorkers] = useState<number>(5)
+  const [workers, setWorkers] = useState<number>(8)
   const [pathScope, setPathScope] = useState<string>("")
   const [excludePaths, setExcludePaths] = useState<string>("")
   const [outputMode, setOutputMode] = useState<"library" | "local" | "both">("library")
@@ -27,6 +27,41 @@ export function useCaptureConfig() {
 
   // Locks
   const [lockStatus, setLockStatus] = useState<LockStatus | null>(null)
+
+  // Initialize from the shared backend capture defaults (utils/config
+  // CAPTURE_DEFAULTS) so the GUI, CLI, and TUI start from identical values.
+  // The GUI keeps its library-safe output_mode unless a real config file
+  // explicitly sets one.
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await pyApi.getConfig()
+        if (cancelled || !res?.success) return
+        const values = res.values || {}
+        if (typeof values.workers === "number" && values.workers > 0) {
+          setWorkers(values.workers)
+        }
+        if (typeof values.render === "boolean") {
+          setRenderSpa(values.render)
+        }
+        const hasSources = Array.isArray(res.sources) && res.sources.length > 0
+        if (
+          hasSources &&
+          (values.output_mode === "library" ||
+            values.output_mode === "local" ||
+            values.output_mode === "both")
+        ) {
+          setOutputMode(values.output_mode)
+        }
+      } catch {
+        // Config is best-effort; the GUI's built-in defaults stay usable.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const refreshLockStatus = useCallback(async (targetDomain?: string) => {
     try {
@@ -84,7 +119,7 @@ export function useCaptureConfig() {
   const getApiOptions = useCallback(() => {
     return {
       max_pages: maxPages ? parseInt(String(maxPages), 10) : null,
-      workers: workers || 5,
+      workers: workers || 8,
       path_scope: pathScope.trim() || null,
       exclude_paths: excludePaths.trim() || null,
       output_mode: outputMode || "library",

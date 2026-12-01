@@ -32,6 +32,8 @@ PINNED_OPTIONS_FIELDS = [
     ("local_dir", None),
     ("snapshot", True),
     ("timeout", 20.0),
+    ("render", False),
+    ("cancel_check", None),
 ]
 
 PINNED_RESULT_FIELDS = [

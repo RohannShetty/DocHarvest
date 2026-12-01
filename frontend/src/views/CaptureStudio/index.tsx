@@ -1,7 +1,8 @@
-import React, { useState, useCallback } from "react"
+import React, { useState, useCallback, useRef } from "react"
 import { useCaptureConfig } from "./hooks/useCaptureConfig"
 import { useCaptureStream } from "./hooks/useCaptureStream"
 import { useBatchQueue } from "./hooks/useBatchQueue"
+import { BatchController } from "@/lib/batch"
 import { UrlCommandBar } from "./components/UrlCommandBar"
 import { CrawlConfigPanel } from "./components/CrawlConfigPanel"
 import { TelemetryStrip } from "./components/TelemetryStrip"
@@ -30,9 +31,15 @@ export const CaptureStudio: React.FC<CaptureStudioProps> = ({
 
   const config = useCaptureConfig()
 
+  // One shared BatchController: useCaptureStream forwards window.onCaptureDone
+  // completions into it (markComplete) so each batch item finishes promptly,
+  // and useBatchQueue drives it. This replaces wiring `undefined` from the
+  // stream, which made every batch item stall for the full 10-minute timeout.
+  const batchControllerRef = useRef<BatchController>(new BatchController())
+
   const stream = useCaptureStream({
     onCaptureCompleted,
-    batchControllerRef: undefined, // wired by batch queue when batch runs
+    batchControllerRef,
     isBatchRunning: () => batch.batchRunning,
   })
 
@@ -47,6 +54,7 @@ export const CaptureStudio: React.FC<CaptureStudioProps> = ({
       stream.setTelemetry({ elapsedSec: 0, discovered: 0, downloaded: 0, failed: 0, progressPct: 0 }),
     capturingRef: stream.capturingRef,
     timerRef: stream.timerRef,
+    batchControllerRef,
   })
 
   const handleRunBatch = useCallback(() => {
@@ -191,7 +199,10 @@ export const CaptureStudio: React.FC<CaptureStudioProps> = ({
         onOpenDocReader={onOpenDocReader}
         onOpenDiff={onOpenDiff}
         onOpenExport={onOpenExport}
-        onDismiss={() => { stream.setIsComplete(false) }}
+        onDismiss={() => {
+          stream.setIsComplete(false)
+          stream.setCaptureError(null)
+        }}
       />
 
       <TelemetryStrip
