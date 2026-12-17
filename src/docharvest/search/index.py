@@ -10,8 +10,9 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 
+from docharvest.identity import canonical_domain
+from docharvest.io_utils import frontmatter_value, parse_frontmatter
 from docharvest.paths import library_root
-from docharvest.providers.base import canonical_domain
 
 logger = logging.getLogger(__name__)
 
@@ -69,24 +70,6 @@ def _strip_unprintable(text: str) -> str:
     produce distinct ``section_heading`` values and duplicate section URLs.
     """
     return "".join(ch for ch in text if ch.isprintable())
-
-
-# Page files start with a YAML-ish frontmatter block written by the output
-# contract; ``source_url`` in that block is the page's real location on the
-# documented site and is what search hits should point at.
-_FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
-
-
-def _frontmatter_value(frontmatter: str, key: str) -> str:
-    """Return a frontmatter scalar, or ``""`` when absent.
-
-    Values are written double-quoted by the output contract, so surrounding
-    quotes are stripped to leave a usable URL/title.
-    """
-    match = re.search(rf"^{re.escape(key)}:\s*(.*)$", frontmatter, re.MULTILINE)
-    if not match:
-        return ""
-    return match.group(1).strip().strip('"').strip("'")
 
 
 def _section_slug(heading: str) -> str:
@@ -369,12 +352,10 @@ class SearchIndex:
                 logger.warning("Failed to read page %s of domain %s", page_file, domain)
                 continue
 
-            fm_match = _FRONTMATTER_RE.match(raw)
-            frontmatter = fm_match.group(1) if fm_match else ""
-            body = raw[fm_match.end():] if fm_match else raw
+            frontmatter, body = parse_frontmatter(raw)
 
-            page_url = _frontmatter_value(frontmatter, "source_url")
-            page_title = _frontmatter_value(frontmatter, "title")
+            page_url = frontmatter_value(frontmatter, "source_url")
+            page_title = frontmatter_value(frontmatter, "title")
             if not page_url:
                 # No provenance recorded: a page-unique URL still beats the
                 # domain root, which would collapse every page onto one anchor.

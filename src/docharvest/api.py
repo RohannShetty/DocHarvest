@@ -35,11 +35,11 @@ from pathlib import Path
 from typing import Callable, Literal
 from urllib.parse import urlparse
 
+from .identity import canonical_domain
 from .output_contract import CapturedPage, PublishOutcome, utc_now_iso, publish
 from .security import screen_pages
 from .storage.manager import LockHeldError, StorageManager, domain_to_path_name, parse_semver
 from .storage.versioning import VersionManager
-from .providers.base import canonical_domain
 from .utils.config import CAPTURE_DEFAULTS
 
 __all__ = [
@@ -672,7 +672,7 @@ def capture(
             elif not is_system_dir:
                 local_dir = cwd / f"{path_name}-docs"
 
-        library_dir = storage._domain_dir(domain)
+        library_dir = storage.domain_dir(domain)
 
         outcome: PublishOutcome = publish(
             pages,

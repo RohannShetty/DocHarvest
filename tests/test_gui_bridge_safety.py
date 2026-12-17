@@ -215,6 +215,7 @@ def test_open_folder_domain_name_opens_confined_path(tmp_path, monkeypatch):
 
     # Ensure domain_exists returns True
     monkeypatch.setattr(storage, "domain_exists", lambda d: d == "example.com")
+    monkeypatch.setattr(storage, "domain_dir", lambda d: ddir)
     monkeypatch.setattr(storage, "_domain_dir", lambda d: ddir)
 
     res = bridge.open_folder("example.com")

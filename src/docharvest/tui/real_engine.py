@@ -169,7 +169,7 @@ class RealEngine:
                     pages=int(meta.get("total_pages", 0) or 0),
                     size_bytes=int(meta.get("total_size_kb", 0) or 0) * 1024,
                     last_crawled=meta.get("last_scraped", ""),
-                    local_path=storage._domain_dir(meta.get("domain", "")),
+                    local_path=storage.domain_dir(meta.get("domain", "")),
                     snapshot_count=len(versions),
                 )
             )

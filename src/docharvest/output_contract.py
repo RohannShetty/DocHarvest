@@ -17,7 +17,7 @@ Output routing (plan §1): a capture goes to BOTH the project-local
 ``~/.docharvest/docs/<domain>/``, unless ``output_mode`` opts out.
 
 All writes are atomic (temp file + rename) via
-:func:`docharvest.storage.manager.atomic_write_text`.
+:func:`docharvest.io_utils.atomic_write_text`.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse
 
-from .storage.manager import atomic_write_text
+from .io_utils import atomic_write_text
 
 __all__ = [
     "CapturedPage",

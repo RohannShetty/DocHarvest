@@ -7,10 +7,10 @@ pages to JSONL, and converting markdown to PDF (with graceful fallback).
 import html as _html
 import json
 import logging
-import os
-import re
 from pathlib import Path
 from typing import Any
+
+from ..io_utils import frontmatter_value, parse_frontmatter
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +62,6 @@ class StoragePageSource:
     source URLs only.
     """
 
-    _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
-
     def __init__(self, storage: Any, domain: str) -> None:
         self._storage = storage
         self._domain = domain
@@ -74,27 +72,15 @@ class StoragePageSource:
             raw = self._storage.load_page(domain, rel)
             if not raw:
                 continue
-            fm_match = self._FRONTMATTER_RE.match(raw)
-            frontmatter = fm_match.group(1) if fm_match else ""
-            body = raw[fm_match.end() :] if fm_match else raw
+            frontmatter, body = parse_frontmatter(raw)
             pages.append(
                 {
-                    "url": self._frontmatter_value(frontmatter, "source_url"),
-                    "title": self._frontmatter_value(frontmatter, "title"),
+                    "url": frontmatter_value(frontmatter, "source_url"),
+                    "title": frontmatter_value(frontmatter, "title"),
                     "content": body.strip(),
                 }
             )
         return pages
-
-    @staticmethod
-    def _frontmatter_value(frontmatter: str, key: str) -> str:
-        match = re.search(rf"^{re.escape(key)}:\s*(.*)$", frontmatter, re.MULTILINE)
-        if not match:
-            return ""
-        value = match.group(1).strip()
-        if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
-            value = value[1:-1].replace('\\"', '"')
-        return value
 
 
 def export_to_jsonl(

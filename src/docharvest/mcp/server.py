@@ -30,10 +30,10 @@ import logging
 import re
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
 
 from docharvest import __version__
-from docharvest.providers.base import canonical_domain
+from docharvest.identity import canonical_domain
+from docharvest.io_utils import frontmatter_value, parse_frontmatter
 
 try:
     from mcp.server.fastmcp import FastMCP
@@ -94,7 +94,6 @@ mcp = FastMCP("docharvest", **_MCP_KWARGS)
 
 # ── Shared singletons ───────────────────────────────────────────────
 
-from docharvest.providers.base import strip_www_prefix  # noqa: E402
 from docharvest.storage import StorageManager, VersionManager, domain_to_path_name  # noqa: E402
 
 _storage = StorageManager()
@@ -105,9 +104,8 @@ _versioning = VersionManager(_storage)
 
 
 def _domain_from_url(url: str) -> str:
-    """Extract the domain from *url*, stripping ``www.``."""
-    parsed = urlparse(url)
-    return strip_www_prefix(parsed.netloc)
+    """Extract the canonical domain from *url*."""
+    return canonical_domain(url)
 
 
 def _run_capture(url: str, options_kwargs: dict) -> Any:
@@ -629,15 +627,12 @@ def _page_title_from_live(domain: str, clean_p: str) -> Optional[str]:
         raw = _storage.load_page(domain, f"{clean_p}.md")
     if raw is None:
         return None
-    m = re.search(r"^#\s+(.+)$", raw, re.MULTILINE)
+    fm, body = parse_frontmatter(raw)
+    m = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
     if m:
         return m.group(1).strip()
-    fm = re.match(r"\A---\n(.*?)\n---\n", raw, re.DOTALL)
-    if fm:
-        tm = re.search(r"^title:\s*(.+)$", fm.group(1), re.MULTILINE)
-        if tm:
-            return tm.group(1).strip().strip('"')
-    return None
+    title = frontmatter_value(fm, "title")
+    return title or None
 
 
 
@@ -778,7 +773,7 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
             return {"error": f"No content found for {domain}"}
 
         if format == "jsonl":
-            export_path = _storage._domain_dir(domain) / f"{domain_to_path_name(domain)}_export.jsonl"
+            export_path = _storage.domain_dir(domain) / f"{domain_to_path_name(domain)}_export.jsonl"
             from docharvest.utils.export import StoragePageSource, export_to_jsonl
 
             # export_to_jsonl needs a get_pages() provider; wrap the raw
@@ -819,7 +814,7 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
             md_path = _storage.latest_path(domain)
             if not md_path.exists():
                 return {"error": f"No markdown source found for {domain} to render PDF"}
-            dest = _storage._domain_dir(domain) / f"{domain_to_path_name(domain)}-docs.pdf"
+            dest = _storage.domain_dir(domain) / f"{domain_to_path_name(domain)}-docs.pdf"
             actual = export_to_pdf(md_path, dest)
             return {
                 "path": str(actual),
@@ -923,7 +918,7 @@ def _query_doc_graph_blocking(domain: str, query: str, limit: int) -> dict:
         from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
-        domain_dir = _storage._domain_dir(domain)
+        domain_dir = _storage.domain_dir(domain)
         pages_dir = domain_dir / "pages"
         graph = load_graph_cached(domain, pages_dir)
         return graph.query(query, limit=limit)
@@ -953,7 +948,7 @@ def _get_related_concepts_blocking(domain: str, concept: str) -> dict:
         from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
-        domain_dir = _storage._domain_dir(domain)
+        domain_dir = _storage.domain_dir(domain)
         pages_dir = domain_dir / "pages"
         graph = load_graph_cached(domain, pages_dir)
         return graph.get_related_concepts(concept)
@@ -985,7 +980,7 @@ def _get_book_resource_blocking(domain: str) -> str:
 
 def _get_manifest_resource_blocking(domain: str) -> str:
     domain = canonical_domain(domain)
-    manifest_path = _storage._domain_dir(domain) / "llms.txt"
+    manifest_path = _storage.domain_dir(domain) / "llms.txt"
     if manifest_path.exists():
         try:
             return manifest_path.read_text(encoding="utf-8")

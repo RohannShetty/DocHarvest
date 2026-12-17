@@ -36,13 +36,12 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
+from docharvest.identity import canonical_domain
+from docharvest.io_utils import atomic_write_text
 from docharvest.paths import LIBRARY_DIR_NAME, library_root
-from docharvest.providers.base import canonical_domain
 
 from .locks import (
     LOCK_STALE_SECONDS,
@@ -69,40 +68,6 @@ __all__ = [
 ENV_BASE_DIR = "DOCHARVEST_HOME"
 
 _VERSION_FILE_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)\.md$")
-
-
-def atomic_write_text(path: str | Path, text: str) -> Path:
-    """Write *text* to *path* atomically (temp file + ``os.replace``).
-
-    The temp file is created in the destination's own directory so the final
-    rename stays on one filesystem. On any failure the temp file is removed
-    and the destination is left untouched.
-
-    Args:
-        path: Destination file path.
-        text: Text to write (UTF-8, LF line endings).
-
-    Returns:
-        The destination path.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=path.name + ".", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_name, str(path))
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    return path
 
 
 def parse_semver(version_str: str) -> tuple[int, int, int] | None:
@@ -148,7 +113,7 @@ class StorageManager:
     # Path helpers
     # ------------------------------------------------------------------
 
-    def _domain_dir(self, domain: str) -> Path:
+    def domain_dir(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/``.
 
         The directory segment is sanitized via :func:`domain_to_path_name` so a
@@ -158,33 +123,37 @@ class StorageManager:
         canon = canonical_domain(domain)
         return self.base / "docs" / domain_to_path_name(canon)
 
+    def _domain_dir(self, domain: str) -> Path:
+        """Backwards-compatible alias for :meth:`domain_dir`."""
+        return self.domain_dir(domain)
+
     def metadata_path(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/metadata.json``."""
-        return self._domain_dir(domain) / "metadata.json"
+        return self.domain_dir(domain) / "metadata.json"
 
     def latest_path(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/docs.md``."""
-        return self._domain_dir(domain) / "docs.md"
+        return self.domain_dir(domain) / "docs.md"
 
     def manifest_path(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/llms.txt``."""
-        return self._domain_dir(domain) / "llms.txt"
+        return self.domain_dir(domain) / "llms.txt"
 
     def full_manifest_path(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/llms-full.txt``."""
-        return self._domain_dir(domain) / "llms-full.txt"
+        return self.domain_dir(domain) / "llms-full.txt"
 
     def pages_dir(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/pages/``."""
-        return self._domain_dir(domain) / "pages"
+        return self.domain_dir(domain) / "pages"
 
     def versions_dir(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/versions/``."""
-        return self._domain_dir(domain) / "versions"
+        return self.domain_dir(domain) / "versions"
 
     def chunks_dir(self, domain: str) -> Path:
         """Return ``~/.docharvest/docs/<domain>/chunks/``."""
-        return self._domain_dir(domain) / "chunks"
+        return self.domain_dir(domain) / "chunks"
 
     def locks_dir(self) -> Path:
         """Return ``~/.docharvest/locks/``."""
@@ -196,7 +165,7 @@ class StorageManager:
 
     def ensure_domain_dir(self, domain: str) -> Path:
         """Create the domain directory tree if it doesn't exist."""
-        ddir = self._domain_dir(domain)
+        ddir = self.domain_dir(domain)
         ddir.mkdir(parents=True, exist_ok=True)
         return ddir
 
@@ -380,7 +349,7 @@ class StorageManager:
         if "://" in clean_rel:
             candidates.append(page_relpath(clean_rel))
         elif "?" in clean_rel:
-            candidates.append(page_relpath(f"https://{self._domain_dir(domain).name}/{clean_rel.lstrip('/')}"))
+            candidates.append(page_relpath(f"https://{self.domain_dir(domain).name}/{clean_rel.lstrip('/')}"))
 
         stripped = clean_rel.lstrip("/\\")
         if stripped.startswith("pages/") or stripped.startswith("pages\\"):
@@ -389,7 +358,7 @@ class StorageManager:
         if not stripped.endswith(".md"):
             candidates.append(f"{stripped}.md")
 
-        pages_root = (self._domain_dir(domain) / "pages").resolve()
+        pages_root = (self.domain_dir(domain) / "pages").resolve()
         for cand in candidates:
             cand_clean = cand.lstrip("/\\")
             page_path = (pages_root / cand_clean).resolve()
@@ -403,7 +372,7 @@ class StorageManager:
 
     def list_pages(self, domain: str) -> list[str]:
         """Return a list of relative paths for all pages in the domain's pages/ tree."""
-        pages_dir = self._domain_dir(domain) / "pages"
+        pages_dir = self.domain_dir(domain) / "pages"
         if not pages_dir.exists() or not pages_dir.is_dir():
             return []
         results = []
@@ -449,7 +418,7 @@ class StorageManager:
 
         The rebuilt metadata is written back atomically (self-healing).
         """
-        ddir = self._domain_dir(domain)
+        ddir = self.domain_dir(domain)
         if not ddir.exists():
             return None
 
@@ -664,7 +633,7 @@ class StorageManager:
 
     def delete_domain(self, domain: str) -> bool:
         """Delete all data for a domain. Returns True if it existed."""
-        ddir = self._domain_dir(domain)
+        ddir = self.domain_dir(domain)
         existed = ddir.exists()
         if existed:
             shutil.rmtree(ddir)
@@ -687,8 +656,8 @@ class StorageManager:
         if old_domain == new_domain:
             return True
 
-        old_dir = self._domain_dir(old_domain)
-        new_dir = self._domain_dir(new_domain)
+        old_dir = self.domain_dir(old_domain)
+        new_dir = self.domain_dir(new_domain)
         if not old_dir.exists():
             return False
         if new_dir.exists() and old_dir.resolve() != new_dir.resolve():

@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import requests
 
 from .. import __version__
+from ..identity import canonical_domain
 from ..api import (
     CaptureOptions,
     ProgressEvent,
@@ -178,7 +179,7 @@ class ApiBridge:
             all_locks = self._storage.list_active_locks()
             target_lock = None
             if domain:
-                norm_domain = domain.strip().lower().removeprefix("http://").removeprefix("https://").split("/")[0].removeprefix("www.")
+                norm_domain = canonical_domain(domain)
                 for l in all_locks:
                     if l.get("domain") == norm_domain:
                         target_lock = l
@@ -451,7 +452,7 @@ class ApiBridge:
                         "last_crawled": meta.get("last_scraped", ""),
                         "snapshot_count": len(versions),
                         "snapshots": snapshot_versions,
-                        "path": str(self._storage._domain_dir(domain)),
+                        "path": str(self._storage.domain_dir(domain)),
                     }
                 )
             entries.sort(key=lambda e: e.get("last_crawled", ""), reverse=True)
@@ -462,7 +463,7 @@ class ApiBridge:
     def get_library_doc(self, domain: str) -> dict[str, Any]:
         """Get the full book content and page tree for a domain."""
         try:
-            doc_dir = self._storage._domain_dir(domain)
+            doc_dir = self._storage.domain_dir(domain)
             book_path = doc_dir / "docs.md"
             if not book_path.exists():
                 book_path = doc_dir / "book.md"
@@ -647,7 +648,7 @@ class ApiBridge:
             if not Path(target).is_absolute():
                 # Only a bare domain name is allowed as a relative input.
                 if self._storage.domain_exists(target):
-                    p = self._storage._domain_dir(target)
+                    p = self._storage.domain_dir(target)
                 else:
                     return {"success": False, "error": "Path is outside the docharvest library"}
             else:
@@ -812,7 +813,7 @@ class ApiBridge:
         """Build and query the concept and entity graph for domain."""
         try:
             from ..search.graph import load_graph_cached
-            doc_dir = self._storage._domain_dir(domain)
+            doc_dir = self._storage.domain_dir(domain)
             pages_dir = doc_dir / "pages"
             if not pages_dir.exists():
                 return {
@@ -890,7 +891,7 @@ class ApiBridge:
             if fmt not in ("md", "pdf", "jsonl"):
                 return {"success": False, "error": f"Unsupported format: {format_type}"}
 
-            doc_dir = self._storage._domain_dir(domain)
+            doc_dir = self._storage.domain_dir(domain)
             if not doc_dir.exists():
                 return {"success": False, "error": f"Domain {domain} not found in library."}
 

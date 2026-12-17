@@ -320,7 +320,7 @@ def load_graph_cached(domain: str, pages_dir: Path) -> DocGraph:
     Queries that hit the cache skip parsing every Markdown file; a new or
     modified page changes the mtime/count signature and triggers one rebuild.
     """
-    from docharvest.providers.base import canonical_domain
+    from docharvest.identity import canonical_domain
 
     try:
         key = (canonical_domain(domain) or domain, str(Path(pages_dir).resolve()))

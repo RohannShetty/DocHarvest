@@ -13,14 +13,17 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
+from docharvest.identity import (
+    canonical_domain,
+    is_md_url,
+    normalize_url,
+    same_domain,
+)
 from docharvest.providers import Provider, detect_provider, ProviderRegistry
 from docharvest.providers.base import (
     decode_response,
     looks_like_challenge_or_blocked,
     looks_like_spa_shell,
-    normalize_url,
-    same_domain,
-    strip_www_prefix,
 )
 from docharvest.utils import create_session
 from docharvest.utils.config import CAPTURE_DEFAULTS
@@ -90,8 +93,6 @@ def rewrite_markdown_links(md_text: str, page_url: str) -> str:
     - Anchor-only links are stripped down to their link text.
     - External links are left absolute.
     """
-    from docharvest.providers.base import same_domain
-
     def _rel_site_path(target_path: str, page_path: str) -> str:
         import posixpath
 
@@ -155,8 +156,6 @@ def _bfs_crawl(
     from collections import deque
     from urllib.parse import urlunparse
     from bs4 import BeautifulSoup
-
-    from docharvest.providers.base import is_md_url, looks_like_html
 
     scope_prefixes = _as_prefixes(path_scope)
     # If no explicit scope was given but the start URL has a subpath (e.g. /docs/latest),
@@ -300,8 +299,7 @@ def stream_download(
     if session is None:
         session = create_session(timeout=timeout)
 
-    parsed = urlparse(url)
-    domain = strip_www_prefix(parsed.netloc)
+    domain = canonical_domain(url)
 
     scope_prefixes = _as_prefixes(path_scope)
     exclude_patterns = _as_prefixes(exclude_paths)

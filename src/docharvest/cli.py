@@ -240,14 +240,12 @@ def cmd_capture(args) -> int:
     # taken from the capture result, never from the CWD.
     if getattr(args, "rag", False) and result.pages_captured > 0:
         try:
-            from urllib.parse import urlparse
-
-            from .providers.base import strip_www_prefix
+            from .identity import canonical_domain
             from .storage import domain_to_path_name
             from .utils.export import StoragePageSource, export_to_jsonl
 
             storage = _default_storage()
-            domain = strip_www_prefix(urlparse(target).netloc)
+            domain = canonical_domain(target)
             path_name = domain_to_path_name(domain)
             base_out = _export_root(result)
             exports_dir = base_out / "exports"
@@ -273,13 +271,11 @@ def cmd_capture(args) -> int:
 
     if getattr(args, "pdf", False) and result.pages_captured > 0 and result.book_file:
         try:
-            from urllib.parse import urlparse
-
-            from .providers.base import strip_www_prefix
+            from .identity import canonical_domain
             from .storage import domain_to_path_name
             from .utils.export import export_to_pdf
 
-            domain = strip_www_prefix(urlparse(target).netloc)
+            domain = canonical_domain(target)
             path_name = domain_to_path_name(domain)
             base_out = _export_root(result)
             exports_dir = base_out / "exports"
@@ -368,7 +364,7 @@ class _LocalPageTree:
 
 def cmd_search(args) -> int:
     """Search downloaded documentation."""
-    from .providers.base import canonical_domain
+    from .identity import canonical_domain
     from .search import SearchIndex
 
     search = SearchIndex()
@@ -425,7 +421,7 @@ def cmd_list(args) -> int:
 
 def cmd_history(args) -> int:
     """Show snapshot history for one domain."""
-    from .providers.base import canonical_domain
+    from .identity import canonical_domain
     from .storage import StorageManager, VersionManager
 
     storage = StorageManager()
@@ -460,7 +456,7 @@ def cmd_history(args) -> int:
 
 def cmd_diff(args) -> int:
     """Diff two snapshots of a domain."""
-    from .providers.base import canonical_domain
+    from .identity import canonical_domain
     from .storage import StorageManager, VersionManager, VersioningError
 
     storage = StorageManager()

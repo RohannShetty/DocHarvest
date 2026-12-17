@@ -20,13 +20,14 @@ import logging
 import re
 import time
 
+from docharvest.identity import canonical_domain
+from docharvest.io_utils import atomic_write_text
+
 from .manager import (
     StorageManager,
-    atomic_write_text,
     format_semver,
     parse_semver,
 )
-from docharvest.providers.base import canonical_domain
 
 logger = logging.getLogger(__name__)
 

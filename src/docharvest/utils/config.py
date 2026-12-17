@@ -574,7 +574,7 @@ def save_config_values(values: dict[str, Any], *, path: str | Path | None = None
     updated = merge_into_toml(existing, cleaned)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
-    from docharvest.storage.manager import atomic_write_text
+    from docharvest.io_utils import atomic_write_text
 
     atomic_write_text(dest, updated)
     logger.info("Saved %d config key(s) to %s", len(cleaned), dest)

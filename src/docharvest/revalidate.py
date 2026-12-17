@@ -24,7 +24,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import time
 from pathlib import Path
@@ -32,15 +31,14 @@ from typing import Any, Iterable
 
 import requests
 
+from .identity import canonical_domain
+from .io_utils import atomic_write_text, frontmatter_value, parse_frontmatter
 from .paths import library_root
-from .providers.base import canonical_domain
-from .storage.manager import atomic_write_text, domain_to_path_name
+from .storage.manager import domain_to_path_name
 
 CACHE_DIR_NAME = "cache"
 CACHE_FILE_NAME = "revalidate.json"
 ENV_CHANGED_ONLY = "DOCHARVEST_CHANGED_ONLY"
-
-_FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
 
 def changed_only_enabled() -> bool:
@@ -126,13 +124,8 @@ def _build_page_index(domain: str) -> dict[str, str]:
             head = page_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        match = _FRONTMATTER_RE.match(head)
-        if not match:
-            continue
-        source = re.search(r"^source_url:\s*(.+)$", match.group(1), re.MULTILINE)
-        if not source:
-            continue
-        url = source.group(1).strip().strip('"').strip("'")
+        frontmatter, _ = parse_frontmatter(head)
+        url = frontmatter_value(frontmatter, "source_url")
         if not url:
             continue
         rel = page_file.relative_to(pages_dir).as_posix()
@@ -150,8 +143,7 @@ def _load_stored_markdown(pages_dir: Path, relpath: str) -> str | None:
         raw = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    match = _FRONTMATTER_RE.match(raw)
-    body = raw[match.end():] if match else raw
+    _, body = parse_frontmatter(raw)
     # write_page_tree stores ``frontmatter + "\n" + content.rstrip() + "\n"``;
     # strip exactly the framing newlines so the body round-trips byte-for-byte.
     return body.strip("\n")

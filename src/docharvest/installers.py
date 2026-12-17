@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import quote
 
-from .storage.manager import atomic_write_text
+from .io_utils import atomic_write_text
 
 
 @dataclass(frozen=True)

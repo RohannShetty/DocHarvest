@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from docharvest.providers.base import canonical_domain
+from docharvest.identity import canonical_domain
 
 from .path_names import domain_to_path_name
 

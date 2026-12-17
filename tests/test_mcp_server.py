@@ -523,6 +523,7 @@ def test_query_doc_graph_and_related_concepts(tmp_path, monkeypatch):
     )
 
     mock_storage = MagicMock()
+    mock_storage.domain_dir.return_value = domain_dir
     mock_storage._domain_dir.return_value = domain_dir
     monkeypatch.setattr(server, "_storage", mock_storage)
 

@@ -7,40 +7,25 @@ Provides methods to discover documentation URLs from *llms.txt* files and
 import logging
 import re
 import xml.etree.ElementTree as ET
-from urllib.parse import urlparse, urljoin, urldefrag
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlparse, urlunsplit
 
 import requests
 
+from ..identity import content_probe_url, is_md_url, normalize_url, strip_www_prefix
 from .retry import retry_get
 
 logger = logging.getLogger(__name__)
 
 # ── URL normalisation ──
-# Single source of truth lives in providers.base (audit Critical #10: the two
-# implementations disagreed on query strings, producing split-brain dedup).
+# Single source of truth lives in identity (re-exported here and by
+# providers.base so historical import paths expose the same function objects).
 
-from ..providers.base import normalize_url, content_probe_url  # noqa: E402,F401
-
-__all__ = ["normalize_url", "content_probe_url"]
-
-
-def is_md_url(url: str) -> bool:
-    """Return ``True`` if the URL path ends in ``.md`` (case-insensitive).
-
-    Args:
-        url: A URL string.
-
-    Returns:
-        Whether the URL points to a Markdown resource.
-    """
-    path = urlparse(url).path.lower()
-    return path.endswith(".md")
+__all__ = ["normalize_url", "content_probe_url", "is_md_url"]
 
 
 def _host(url: str) -> str:
     """Lowercased hostname of *url*, with a leading ``www.`` stripped."""
-    return urlparse(url).netloc.lower().removeprefix("www.")
+    return strip_www_prefix(urlparse(url).netloc.lower())
 
 
 def _same_domain(url: str, base_url: str) -> bool:
@@ -61,6 +46,18 @@ def _normalise_relative(href: str, base_url: str) -> str:
     """Resolve a relative href against *base_url*, then normalise."""
     absolute = urljoin(base_url, href)
     return normalize_url(absolute)
+
+
+def _strip_trailing_url_punct(href: str) -> str:
+    """Trim trailing prose punctuation from a bare URL without breaking balanced parens."""
+    href = href.strip()
+    while href and href[-1] in ".,;:!?\"'`>]":
+        href = href[:-1]
+    while href.endswith(")") and href.count(")") > href.count("("):
+        href = href[:-1]
+        while href and href[-1] in ".,;:!?\"'`>]":
+            href = href[:-1]
+    return href
 
 
 # ── llms.txt discovery ──
@@ -95,14 +92,16 @@ def discover_from_llms_txt(base_url: str, session: requests.Session) -> set[str]
     text = resp.text
     # Extract markdown links: [text](https://...)
     raw_links = re.findall(r'\]\((https?://[^)]+)\)', text)
-    # Also catch plain bare URLs on their own lines (common in llms.txt)
-    bare_links = re.findall(r'(?:^|\s)(https?://\S+)', text, re.MULTILINE)
+    # Also catch plain bare URLs on their own lines or wrapped in quotes/parens
+    bare_links = [
+        _strip_trailing_url_punct(u)
+        for u in re.findall(r'(?:^|[\s(<"\'])(https?://\S+)', text, re.MULTILINE)
+    ]
 
-    all_links = set(raw_links) | set(bare_links)
+    all_links = {u.strip() for u in raw_links} | {u for u in bare_links if u}
 
     urls: set[str] = set()
     for href in all_links:
-        href = href.strip()
         if not _same_domain(href, base_url):
             continue
         urls.add(normalize_url(href))
@@ -210,7 +209,6 @@ def _walk_up_sitemaps(base_url: str, session: requests.Session) -> str | None:
 
     Returns the XML text of the first sitemap found, or ``None``.
     """
-    from urllib.parse import urlunsplit
     parsed = urlparse(base_url)
     # Build list of candidate base paths, longest → shortest
     path = parsed.path.rstrip("/")
