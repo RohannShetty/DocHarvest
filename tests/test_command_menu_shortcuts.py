@@ -11,8 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COMMAND_MENU = REPO_ROOT / "frontend" / "src" / "components" / "CommandMenu.tsx"
 

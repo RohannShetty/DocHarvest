@@ -55,6 +55,8 @@ jobs:
       # Single source of truth for the PyInstaller spec: build_exe.py.
       # The workflow deliberately contains no PyInstaller flags of its own.
       - name: Build binary (console onefile)
+        env:
+          DOCHARVEST_SKIP_FRONTEND_BUILD: '1'
         run: python build_exe.py
 
       - name: Stage per-OS artifact

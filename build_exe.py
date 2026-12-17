@@ -106,8 +106,15 @@ COLLECT_ALL = [
 
 
 def build() -> int:
+    skip_frontend = os.environ.get("DOCHARVEST_SKIP_FRONTEND_BUILD", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
     frontend_dir = os.path.join(ROOT, "frontend")
-    if os.path.isdir(frontend_dir) and os.path.isfile(os.path.join(frontend_dir, "package.json")):
+    if skip_frontend:
+        print("Skipping frontend build (DOCHARVEST_SKIP_FRONTEND_BUILD is set).")
+    elif os.path.isdir(frontend_dir) and os.path.isfile(os.path.join(frontend_dir, "package.json")):
         print("Compiling frontend React/shadcn assets with Vite...")
         npm_cmd = "npm.cmd" if sys.platform == "win32" else "npm"
         npm_res = subprocess.run([npm_cmd, "run", "build"], cwd=frontend_dir)

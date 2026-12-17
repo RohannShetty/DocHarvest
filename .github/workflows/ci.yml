@@ -109,6 +109,10 @@ jobs:
       working-directory: docs
       run: npm run test:run
 
+    - name: Build the showcase
+      working-directory: docs
+      run: npm run build
+
   # The brand is generated from brand/tokens.json into three stylesheet/module
   # surfaces and seven drawn assets; these fail the moment someone hand-edits
   # a generated file, changes a value without regenerating, or draws a second

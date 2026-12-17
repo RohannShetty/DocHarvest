@@ -422,7 +422,12 @@ def main() -> int:
     parser.add_argument("--artifacts-dir", default=None, help="Directory with staged release binaries")
     parser.add_argument("--repo", default="RohannShetty/DocHarvest", help="GitHub repository (owner/name)")
     parser.add_argument("--output", default="RELEASE_NOTES.md", help="Output file path")
-    parser.add_argument("--write-checksums", action="store_true", default=True, help="Generate SHA256SUMS.txt in artifacts dir")
+    parser.add_argument(
+        "--write-checksums",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Generate SHA256SUMS.txt in artifacts dir",
+    )
     args = parser.parse_args()
 
     changelog_path = Path(args.changelog) if args.changelog else Path("CHANGELOG.md")

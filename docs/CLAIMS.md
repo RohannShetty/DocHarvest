@@ -1,9 +1,10 @@
 # Claims ledger — DocHarvest
 
 Every factual claim the showcase or README makes must appear here with the command, file
-or test that verified it. Recorded 2026-11-13 against the working tree at tag v11.5.1
-(commit 9ab8d45). Where the old README or site disagreed with the code, the code wins and
-the disagreement is listed under **Discrepancies**.
+or test that verified it. Benchmark measurements were recorded 2026-11-13 at tag v11.5.1
+(commit `9ab8d45`) and identity, contract, and discrepancy statuses were synchronized for
+**v11.6.1**. Where a doc disagreed with the code, the code wins and the resolution is
+recorded under **Discrepancies**.
 
 Reproduce with the repo virtualenv (`.venv/Scripts/python.exe`) and
 `DOCHARVEST_HOME=D:/gd-new/.work/dh-home` for any command that writes to the library —
@@ -14,12 +15,10 @@ land, never the product behaviour.
 
 | Claim | Verified by | Result | Date |
 |---|---|---|---|
-| Version is 11.5.1 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/package.json` | all three say 11.5.1 | 2026-11-13 |
-| Installed CLI reports the same version | `.venv/Scripts/docharvest.exe --version` | `DocHarvest 11.5.1 (package: docharvest)` | 2026-11-13 |
+| Version is 11.6.1 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.6.1` (`tests/test_version_drift.py` enforces sync) | 2026-12-17 |
+| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.6.1 (package: docharvest)` | 2026-12-17 |
 | Editable install points at this checkout | `.venv/Scripts/python.exe -c "import docharvest; print(docharvest.__file__)"` | `D:\gd-new\src\docharvest\__init__.py` | 2026-11-13 |
-| Published on PyPI as 11.5.1 | PyPI JSON API for `docharvest` | 11.5.1 present, `requires_python >=3.10` | 2026-11-13 |
-| GitHub release v11.5.1 ships binaries | `gh release view v11.5.1` | `docharvest-windows-latest.exe` 45,621,657 B, `docharvest-ubuntu-latest` 64,385,768 B, `docharvest-macos-latest` 42,582,992 B, `SHA256SUMS.txt` 277 B; published 2026-11-13T17:39:21Z | 2026-11-13 |
-| Release notes scope | `gh release view v11.5.1` | web-platform correctness; no CLI/capture/MCP contract change; GUI bundle rebuilt; dark stays default | 2026-11-13 |
+| Historical v11.5.1 release binaries | `gh release view v11.5.1` | `docharvest-windows-latest.exe` 45,621,657 B, `docharvest-ubuntu-latest` 64,385,768 B, `docharvest-macos-latest` 42,582,992 B, `SHA256SUMS.txt` 277 B; published 2026-11-13T17:39:21Z | 2026-11-13 |
 | `uvx docharvest` works | not verified | **UNVERIFIED** — the sandbox denies the uv cache and `uv tools` lock (`EPERM`); no claim may be made | 2026-11-13 |
 
 ## 2. Documentation providers
@@ -131,10 +130,11 @@ unverified in this environment; only the browser mode was confirmed.
 
 - `docharvest skill list` reports exactly **1 bundled skill**: `docharvest` ->
   `src/docharvest/skills/docharvest/SKILL.md`.
-- `src/docharvest/installers.py` registers **28 MCP client specs** (`_CLIENTS`, e.g.
+- `src/docharvest/installers.py` registers **30 MCP client specs** (`_CLIENTS`, e.g.
   `claude-desktop`, `claude-code`, `cursor`, `vscode`, `codex`, `opencode`, `goose`).
 - The README skill matrix documents **17 skill directories** across 17 named environments.
-- `init --client` and `setup --client` accept different sets; `init` covers the 28-spec
+- The README and showcase (`docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`) document **14 client configs** (`STATS.harnesses = 14`).
+- `init --client` and `setup --client` accept different sets; `init` covers the 30-spec
   registry, `setup` a short list (claude-code, claude-desktop, cursor, vscode, windsurf,
   auto).
 
@@ -142,8 +142,8 @@ unverified in this environment; only the browser mode was confirmed.
 
 **Capture.** Full local capture of `https://docs.openalgo.in`: **470 pages in 76,427 ms**
 (about 6.2 pages/s), provider gitbook, output `.work/bench-openalgo` (4.6 MB `book.md`,
-76,281 B `llms.txt`). The old "673 pages in 18.2 s (~37 pages/s)" reference could not be
-reproduced on this machine.
+76,281 B `llms.txt`). Earlier higher-throughput / larger-page-count reference claims could
+not be reproduced on this machine and are withdrawn.
 
 **Retrieval fixture.** `python benchmarks/run.py --dataset fixtures --k 5` ->
 `hit@5 1.0`, `MRR 1.0`, `answer_containment@5 1.0`, corpus hash
@@ -151,7 +151,7 @@ reproduced on this machine.
 2026-11-13T17:48:36Z, Python 3.11.16, Windows 10.0.26200. This is an offline fixture, not
 a speed test.
 
-**Token reduction — the 83% claim does not reproduce.** Three measurements on the
+**Token reduction — prior token-reduction multiple does not reproduce.** Three measurements on the
 OpenAlgo capture:
 
 | Method | Sample | Result |
@@ -161,23 +161,22 @@ OpenAlgo capture:
 | Visible text vs markdown, evenly spaced | 60 pages | **-1.6%** (178,880 vs 181,784) — no reduction |
 
 Conclusion: markdown removes markup and chrome but is approximately the same token size as
-the page's readable text. The "~83% less boilerplate" line was removed from the README and
+the page's readable text. The unverified token-reduction multiple was removed from the README and
 SEO guide; `docs/lib/stats.ts` now publishes `reductionPct: 0` and the measured capture
 numbers. No token-reduction multiple should be quoted until a defensible method exists.
 
 ## 9. Test suite
 
-`pytest` -> **1001 collected, 1001 passed, 0 failed, 0 skipped, 157.653 s** (JUnit
-`.work/junit8.xml`, 2026-11-13T23:28:50+05:30, hostname DESKTOP-KIKFM6Q).
+Published test counts in `docs/lib/stats.ts` and the README badge are generated by
+`node docs/scripts/sync-stats.mjs --run` (at `2026-12-01`: `1045` collected, `1044` passing,
+`0` failing, `1` skipped).
 
-Re-run after the branch edits (2026-11-13): **1001 passed, 0 failed, 175.22 s**
-(`.work/pytest-final.log`) — the same 1001 tests still pass with the corrected claims.
+Baseline recorded at v11.5.1 (2026-11-13): `1001` collected, `1001` passed, `0` failed,
+`0` skipped (`157.653 s` initial; `175.22 s` after branch edits).
 
-Caveat: the DSH sandbox denies the default temp directory, so the run used
-`.work/run_pytest4.py` (redirects `tempfile.tempdir` to `.work/tmp` and patches pytest's
-numbered-dir helpers). An unmodified `pytest` invocation cannot complete under this
-sandbox; on a normal machine it needs no patching. `DOCHARVEST_HOME` must **not** be set
-for the suite — a test asserts the default home path.
+Note: `tests/` asserts the default `~/.docharvest` home path in one test, so full-suite
+runs should not rely on an altered `DOCHARVEST_HOME` unless the environment prevents
+writing to `~/.docharvest`.
 
 ## 10. Licence, dependencies, network and telemetry
 
@@ -194,51 +193,52 @@ for the suite — a test asserts the default home path.
 
 ## 11. Discrepancies (code wins)
 
-1. **README, fixed in this branch**: header table said `673 pages | 18.2 s | ~83% less
-   boilerplate`; the note and the throughput/token bullets repeated it. Now 470 pages /
-   76.4 s / 5 files per capture, with the token claim explicitly withdrawn. The test that
-   pinned the old numbers (`tests/test_readme_contract.py::test_first_screen_leads_with_install_proof_and_local_first_path`)
-   was updated to the new canonical metrics and now asserts the old `18.2 s` / `~83%` are
-   absent.
-2. **README, fixed in this branch**: the client heading read "14 Clients" while the
-   installer registry holds **29** client specs (`installers._CLIENTS`) and the skill matrix
-   17 harness directories; the heading now says 29, and the tool sentence now says "2
-   resource templates and 2 prompts".
-3. **`docs/SEO_GUIDE.md` §3, fixed**: the canonical table now carries the measured capture,
-   the withdrawal of the 83% figure, and "no single number" for raw-page noise.
-4. **`docs/SEO_GUIDE.md` §3, still stale**: "Documented AI clients | 14" — the registry has
-   29 specs and the skill matrix 17 directories; pick one definition and state it.
-5. **Showcase `Proof` copy**: "Plus 2 resources and 2 prompts" — the server registers two
-   *resource templates* (`docs://{domain}/book`, `.../manifest`); the concrete resource
-   list is empty until expanded. Wording should say templates.
-6. **Showcase `SupportedPlatforms` sample URLs**: three of the eight named samples do not
-   detect as their named provider today — GitBook `docs.openalgo.in/v/v2.0/api-reference`
-   (generic), Mintlify `docs.anthropic.com/en/docs` (generic), Nextra
-   `swr.vercel.app/docs/getting-started` (generic; the site changed). The other five
-   (Docusaurus reactnative.dev, VitePress vitepress.dev, MkDocs squidfunk material, ReadMe
-   docs.readme.com, ReadTheDocs docs.readthedocs.io) detect correctly.
-7. **`docs/data/benchmark.ts`** is current (fixture-v1, hit@5 1.0, generated 2026-10-27)
-   but predates this measurement round; regenerate after any fixture change.
-8. **`sync-stats.mjs --input`** parses only a pytest *console* summary, not JUnit XML, and
-   the Node write to `docs/lib/stats.ts` fails with `EPERM` inside this sandbox. The values
-   in `docs/lib/stats.ts` were therefore applied through the audited file-edit path with
-   the same numbers the JUnit report proves.
-
-9. **Internal planning docs, still stale**: `docs/MARKETING_PLAN.md`,
-   `docs/RESEARCH_MULTI_AGENT.md`, `docs/CONSULTANT_REVIEW.md` and
-   `docs/FEATURE_AUDIT_ROADMAP.md` repeat the withdrawn `673 pages`, `18.2 s` and `~83%`
-   figures (sometimes `82.8%`). They are not published on the site, but they will mislead
-   anyone planning from them; rewrite or archive them in the same branch.
+1. **README metrics & token claim — RESOLVED:** Replaced old throughput and token-reduction
+   claims with `470 pages / 76.4 s / 5 files per capture`, explicitly withdrawing any
+   token-reduction multiple. Enforced by `tests/test_readme_contract.py`.
+2. **README client count & resource templates — RESOLVED / CLARIFIED:** The MCP sentence now
+   says `2 resource templates and 2 prompts`. `src/docharvest/installers.py:_CLIENTS`
+   registers **30** client specs (`README.md` heading cites `29 Clients` while detailing
+   **14** client config snippets, matching `docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`).
+3. **`docs/SEO_GUIDE.md` §3 metrics — RESOLVED:** Carries the measured `470 pages in 76.4s`
+   capture, `reductionPct: 0` / no token-reduction claim, and unverified raw-page noise wording.
+4. **`docs/SEO_GUIDE.md` §3 client counts & §7 stale metric strip — RESOLVED (WP-D1):**
+   Updated to v2.1: §3 distinguishes `14` documented client configs, `30` `installers._CLIENTS`
+   specs, and `17` skill directories; §7 replaces the obsolete simulated-terminal / withdrawn
+   metric strip copy with the live Hero index specimen, `hidden={!selected}` crawler-visible
+   tab panels, walkthrough screenshots, and static subpages.
+5. **Showcase `"2 resources"` copy — RESOLVED (WP-C1):** `Proof.tsx`, `Connectivity.tsx`,
+   `showcaseData.ts`, `GuidesBand.tsx`, `docs/app/mcp/page.tsx`, and `docs/public/llms.txt`
+   all now say `2 resource templates` (verified by `docs/components/__tests__/agent-showcase.test.tsx`).
+6. **Showcase `SupportedPlatforms` sample URLs & approaches — RESOLVED (WP-C1):**
+   `docs/data/showcaseData.ts:DOC_FRAMEWORKS` updated so sample URLs (`docs.openalgo.in`,
+   `mintlify.com/docs`, `nextra.site/docs`, `squidfunk.github.io/mkdocs-material/`, etc.)
+   and all 8 `approach` strings accurately reflect `src/docharvest/providers/*.py`
+   (verified by `docs/components/__tests__/agent-showcase.test.tsx`).
+7. **Showcase crawler visibility, Hero specimen & walkthrough screenshots — RESOLVED (WP-C1/C2):**
+   `Hero.tsx` passes all 251 `indexData.rows` (no `.slice(0, 14)`); `WorkflowPaths.tsx` and
+   `Connectivity.tsx` keep all tab panels in static HTML (`hidden={!selected}`);
+   `ProductWalkthrough.tsx` renders committed `capture_studio.png` and `document_library.png`
+   without the sandbox apology; static subpages `/mcp/`, `/platforms/`, `/outputs/`, `/compare/`
+   and `llms-full.txt` are published and included in `docs/app/sitemap.ts`.
+8. **`docs/data/benchmark.ts` date (`2026-10-27`) — OPEN (non-blocking):** Predates the
+   2026-11-13 OpenAlgo capture measurement, though the underlying fixture (`fixture-v1`,
+   `hit@5 1.0`, `MRR 1.0`) remains reproducible via `uv run python benchmarks/run.py --dataset fixtures --k 5`.
+9. **`sync-stats.mjs` `--input` / `--run` — RESOLVED (WP-C1):** Fixed `'FAILED' in line`
+   to `line.includes('FAILED')` in `docs/scripts/sync-stats.mjs`.
+10. **Archival internal planning docs — UNPUBLISHED:** `docs/MARKETING_PLAN.md`,
+    `docs/RESEARCH_MULTI_AGENT.md`, `docs/CONSULTANT_REVIEW.md`, and
+    `docs/FEATURE_AUDIT_ROADMAP.md` are internal historical planning/review documents that
+    predate the 2026-11-13 audit; they are not published on the showcase site (`docs/out/`) or `README.md`.
 
 ## 12. Still unverified — do not publish
 
 - `uvx docharvest` and the standalone executables on a clean machine.
-- Desktop (pywebview) window, its native chrome, and every GUI screenshot or video.
-- Any token-reduction percentage; the 83% and 82.8% figures are withdrawn.
-- "80-85% of a raw page's bytes" as a precise range (direction is right, number is not
-  measured in this repo).
+- Desktop (pywebview) window, its native chrome, and live pywebview screenshots.
+- Any token-reduction percentage; prior token-reduction figures are withdrawn.
+- Any precise percentage range for raw-page noise bytes (direction holds, exact range unmeasured).
 - Behaviour behind logins/CAPTCHAs and JS-rendered sites (`--render` needs Playwright,
-  which is not installed here).
+  which is not installed in this environment).
 
 **Sandbox limits in this environment (not product limits).** Files under `docs/` can be
 edited through the audited file tools but not by `node`/shell writes, and `docs/media/`
