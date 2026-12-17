@@ -70,6 +70,8 @@ class PublishOutcome:
     full_manifest_file: Path | None = None
     page_files: list[Path] = field(default_factory=list)
     bytes_written: int = 0
+    library_bytes_written: int = 0
+    book_text: str = field(default="", repr=False)
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
@@ -206,6 +208,27 @@ def derive_site_title(pages: list[CapturedPage], domain: str) -> str:
     return domain
 
 
+def _resolve_page_relpaths(
+    pages: list[CapturedPage],
+) -> tuple[list[CapturedPage], dict[str, str]]:
+    """Order/dedupe *pages* and assign deterministic collision-free relpaths."""
+    ordered = sort_pages(dedupe_pages(pages))
+    used: set[str] = set()
+    relpaths: dict[str, str] = {}
+    for page in ordered:
+        rel = page_relpath(page.url)
+        stem, dot, ext = rel.rpartition(".")
+        candidate = rel
+        n = 2
+        while candidate.replace("\\", "/") in used:
+            candidate = f"{stem}-{n}{dot}{ext}"
+            n += 1
+        norm = candidate.replace("\\", "/")
+        used.add(norm)
+        relpaths[page.url] = norm
+    return ordered, relpaths
+
+
 # ── Writers ─────────────────────────────────────────────────────────────
 
 
@@ -214,35 +237,50 @@ def write_page_tree(
     pages: list[CapturedPage],
     *,
     crawl_date: str,
+    relpaths: dict[str, str] | None = None,
 ) -> tuple[list[Path], int]:
     """Write every page under ``root/pages/<relpath>.md`` with frontmatter.
 
     Pages are processed in deterministic (:func:`sort_pages`) order and
-    filename collisions are resolved with ``-2``, ``-3`` … suffixes.
+    filename collisions are resolved with ``-2``, ``-3`` … suffixes. Stale
+    ``.md`` files from prior captures that are not in the written set are
+    pruned.
 
     Returns:
         ``(written_paths, bytes_written)``
     """
     pages_dir = root / "pages"
-    used: set[str] = set()
+    if relpaths is None:
+        ordered, relpaths = _resolve_page_relpaths(pages)
+    else:
+        ordered = sort_pages(dedupe_pages(pages))
+
     written: list[Path] = []
     total_bytes = 0
 
-    for page in sort_pages(dedupe_pages(pages)):
-        rel = page_relpath(page.url)
-        stem, dot, ext = rel.rpartition(".")
-        candidate = rel
-        n = 2
-        while candidate.replace("\\", "/") in used:
-            candidate = f"{stem}-{n}{dot}{ext}"
-            n += 1
-        used.add(candidate.replace("\\", "/"))
-
+    for page in ordered:
+        candidate = relpaths.get(page.url) or page_relpath(page.url)
         text = render_frontmatter(page, crawl_date) + "\n" + page.content.rstrip() + "\n"
         dest = pages_dir / candidate
         atomic_write_text(dest, text)
         written.append(dest)
         total_bytes += len(text.encode("utf-8"))
+
+    if pages_dir.is_dir():
+        written_resolved = {p.resolve() for p in written}
+        for existing in list(pages_dir.rglob("*.md")):
+            if existing.is_file() and existing.resolve() not in written_resolved:
+                existing.unlink(missing_ok=True)
+        for subdir in sorted(
+            (d for d in pages_dir.rglob("*") if d.is_dir()),
+            key=lambda d: len(d.parts),
+            reverse=True,
+        ):
+            try:
+                if not any(subdir.iterdir()):
+                    subdir.rmdir()
+            except OSError:
+                pass
 
     return written, total_bytes
 
@@ -253,20 +291,25 @@ def assemble_book(
     site_title: str,
     source_url: str,
     crawl_date: str,
+    relpaths: dict[str, str] | None = None,
 ) -> str:
     """Assemble the single-file book: header + TOC + all pages.
 
     Page order is deterministic (:func:`sort_pages`), so two captures of
     identical content produce byte-identical books.
     """
-    ordered = sort_pages(dedupe_pages(pages))
+    if relpaths is None:
+        ordered, relpaths = _resolve_page_relpaths(pages)
+    else:
+        ordered = sort_pages(dedupe_pages(pages))
     lines: list[str] = [f"# {site_title}", "", f"> Source: {source_url}", f"> Captured: {crawl_date}", ""]
 
     lines.append("## Table of Contents")
     lines.append("")
     for i, page in enumerate(ordered, 1):
         title = page.title or page.url
-        lines.append(f"{i}. [{title}](pages/{page_relpath(page.url)})")
+        rel = relpaths.get(page.url) or page_relpath(page.url)
+        lines.append(f"{i}. [{title}](pages/{rel})")
     lines.append("")
 
     for page in ordered:
@@ -293,13 +336,17 @@ def build_manifest(
     crawl_date: str,
     book_name: str = "book.md",
     security_findings: list[dict] | None = None,
+    relpaths: dict[str, str] | None = None,
 ) -> str:
     """Build the ``llms.txt`` manifest listing what was captured and where.
 
     ``security_findings`` is optional and additive: when supplied, a
     ``## Security findings`` section is appended. Default output is unchanged.
     """
-    ordered = sort_pages(dedupe_pages(pages))
+    if relpaths is None:
+        ordered, relpaths = _resolve_page_relpaths(pages)
+    else:
+        ordered = sort_pages(dedupe_pages(pages))
     lines = [
         f"# {site_title}",
         "",
@@ -317,7 +364,8 @@ def build_manifest(
     ]
     for page in ordered:
         title = (page.title or page.url).replace("\n", " ").strip()
-        lines.append(f"- [{title}](pages/{page_relpath(page.url)}): {page.url}")
+        rel = relpaths.get(page.url) or page_relpath(page.url)
+        lines.append(f"- [{title}](pages/{rel}): {page.url}")
 
     if security_findings:
         lines.extend(["", "## Security findings", ""])
@@ -384,6 +432,7 @@ def publish(
     library_dir: Path | None = None,
     crawl_date: str | None = None,
     security_findings: list[dict] | None = None,
+    write_library_book: bool = True,
 ) -> PublishOutcome:
     """Write the full output contract to the configured destinations.
 
@@ -405,7 +454,8 @@ def publish(
         raise ValueError(f"Invalid output_mode: {output_mode!r}")
 
     crawl_date = crawl_date or utc_now_iso()
-    site_title = derive_site_title(pages, domain)
+    ordered, relpaths = _resolve_page_relpaths(pages)
+    site_title = derive_site_title(ordered, domain)
     outcome = PublishOutcome()
 
     targets: list[tuple[str, Path]] = []
@@ -419,38 +469,52 @@ def publish(
     # The book and the full manifest depend only on (pages, crawl context),
     # never on the destination root: build them once per capture.
     book_text = assemble_book(
-        pages, site_title=site_title, source_url=source_url, crawl_date=crawl_date
+        ordered,
+        site_title=site_title,
+        source_url=source_url,
+        crawl_date=crawl_date,
+        relpaths=relpaths,
     )
     full_manifest_text = build_full_manifest(
-        pages,
+        ordered,
         site_title=site_title,
         source_url=source_url,
         provider=provider,
         crawl_date=crawl_date,
     )
+    outcome.book_text = book_text
 
     for book_name, root in targets:
-        page_files, nbytes = write_page_tree(root, pages, crawl_date=crawl_date)
+        page_files, nbytes = write_page_tree(
+            root, ordered, crawl_date=crawl_date, relpaths=relpaths
+        )
         manifest_text = build_manifest(
-            pages,
+            ordered,
             site_title=site_title,
             source_url=source_url,
             provider=provider,
             crawl_date=crawl_date,
             book_name=book_name,
             security_findings=security_findings,
+            relpaths=relpaths,
         )
-        book_file = atomic_write_text(root / book_name, book_text)
+        if book_name == "docs.md" and not write_library_book:
+            book_file = root / book_name
+        else:
+            book_file = atomic_write_text(root / book_name, book_text)
         manifest_file = atomic_write_text(root / "llms.txt", manifest_text)
         full_manifest_file = atomic_write_text(root / "llms-full.txt", full_manifest_text)
 
-        outcome.page_files.extend(page_files)
-        outcome.bytes_written += (
+        target_bytes = (
             nbytes
             + len(book_text.encode("utf-8"))
             + len(manifest_text.encode("utf-8"))
             + len(full_manifest_text.encode("utf-8"))
         )
+        outcome.page_files.extend(page_files)
+        outcome.bytes_written += target_bytes
+        if book_name == "docs.md":
+            outcome.library_bytes_written += target_bytes
         if outcome.book_file is None:
             outcome.book_file = book_file
         if outcome.manifest_file is None:

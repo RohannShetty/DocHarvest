@@ -480,6 +480,12 @@ class TestContentExtraction:
         md = GenericProvider._extract_md_from_html(html)
         assert "¶" not in md
 
+    def test_strips_fontawesome_permalink_anchors(self):
+        """FontAwesome \\uf0c1 permalink anchors should be removed."""
+        cleaned = GenericProvider._clean_markdown("## Heading [\uf0c1](#heading)\n\nBody text.")
+        assert "\uf0c1" not in cleaned
+        assert "## Heading" in cleaned
+
 
 # ════════════════════════════════════════════════════════════════
 #  CONSOLIDATED PIPELINE (P6)

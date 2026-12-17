@@ -174,6 +174,9 @@ def split_markdown(input_path, output_dir=None, max_mb=1.0, progress_callback=No
     Returns:
         List of (filename, byte_size) tuples
     """
+    if output_dir is None:
+        base = os.path.splitext(os.fspath(input_path))[0]
+        output_dir = f"{base}_chunks"
     os.makedirs(output_dir, exist_ok=True)
 
     # Read input
@@ -215,7 +218,7 @@ def split_markdown(input_path, output_dir=None, max_mb=1.0, progress_callback=No
         with open(filename, "w", encoding="utf-8") as f:
             f.write(chunk)
         chunk_path = filename
-        results.append((filename, len(chunk)))
+        results.append((filename, len(chunk.encode("utf-8"))))
         if progress_callback:
             progress_callback({"phase": "chunk", "index": i, "total": len(chunks), "filename": os.path.basename(chunk_path)})
 
@@ -319,11 +322,28 @@ def extract_topic_context(content: str, topic: str | None = None, max_tokens: in
             # If nothing added yet, try to include a safe prefix of this section
             if not assembled:
                 truncated = sec[:max_chars]
-                # Ensure we don't break mid-code-block (unclosed ```)
-                if truncated.count("```") % 2 != 0:
-                    last_fence = truncated.rfind("```")
-                    if last_fence > 0:
-                        truncated = truncated[:last_fence].rstrip()
+                # Ensure we don't break mid-code-block (unclosed ``` or ~~~)
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+                open_offset = 0
+                offset = 0
+                for line in truncated.splitlines(keepends=True):
+                    fence = _FENCE_OPEN_RE.match(line.strip())
+                    if fence:
+                        marker = fence.group(1)
+                        if not in_fence:
+                            in_fence = True
+                            fence_char = marker[0]
+                            fence_len = len(marker)
+                            open_offset = offset
+                        elif marker[0] == fence_char and len(marker) >= fence_len:
+                            in_fence = False
+                            fence_char = ""
+                            fence_len = 0
+                    offset += len(line)
+                if in_fence and open_offset > 0:
+                    truncated = truncated[:open_offset].rstrip()
                 if truncated.strip():
                     assembled.append(truncated)
             break

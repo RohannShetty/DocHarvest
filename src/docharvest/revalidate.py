@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any, Iterable
@@ -186,16 +187,20 @@ class ConditionalSession:
         # One response per URL per capture: a pre-warm GET and the provider's
         # later GET must not hit the network twice.
         self._responses: dict[str, requests.Response] = {}
+        self._lock = threading.Lock()
         self.revalidated = 0  # 304s served from the stored page tree
         self.fetched = 0      # 200s recorded
 
     def get(self, url: str, **kwargs):
-        if url in self._responses:
-            return self._responses[url]
+        with self._lock:
+            cached = self._responses.pop(url, None)
+        if cached is not None:
+            return cached
 
         # Validators may only be sent when a stored page can answer the 304.
         relpath = self._page_index.get(url)
-        entry = self.cache.get(url) if relpath is not None else None
+        with self._lock:
+            entry = self.cache.get(url) if relpath is not None else None
         headers = dict(kwargs.pop("headers", {}) or {})
         if entry:
             if entry.get("etag"):
@@ -207,29 +212,40 @@ class ConditionalSession:
         if response.status_code == 304 and entry and relpath is not None:
             markdown = _load_stored_markdown(self._pages_dir, relpath)
             if markdown is not None:
-                self.revalidated += 1
-                self._revalidated[url] = markdown
                 synthetic = _synthetic_200(url, markdown)
-                self._responses[url] = synthetic
+                with self._lock:
+                    self.revalidated += 1
+                    self._revalidated[url] = markdown
+                    if url in self._record:
+                        self._responses[url] = synthetic
                 return synthetic
 
         if response.status_code == 200 and url in self._record:
             body = response.text
-            self.cache[url] = {
+            validator = {
                 "etag": response.headers.get("ETag"),
                 "last_modified": response.headers.get("Last-Modified"),
                 "content_hash": hashlib.sha256(body.encode("utf-8")).hexdigest(),
             }
-            self.fetched += 1
-            # A changed body invalidates any earlier 304 mapping for this URL.
-            self._revalidated.pop(url, None)
+            with self._lock:
+                self.cache[url] = validator
+                self.fetched += 1
+                # A changed body invalidates any earlier 304 mapping for this URL.
+                self._revalidated.pop(url, None)
+                self._responses[url] = response
+        elif url in self._record:
+            with self._lock:
+                self._responses[url] = response
 
-        self._responses[url] = response
         return response
 
     def revalidated_markdown(self, url: str) -> str | None:
         """Markdown served from the stored page tree for a 304, if any."""
-        return self._revalidated.get(url)
+        with self._lock:
+            md = self._revalidated.get(url)
+            if md is not None:
+                self._responses.pop(url, None)
+            return md
 
     def __getattr__(self, name):
         return getattr(self._session, name)

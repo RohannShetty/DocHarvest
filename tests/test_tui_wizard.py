@@ -280,3 +280,42 @@ def test_wizard_cancel_capture_resets_form():
             assert "cancelled" in str(banner.content).lower()
 
     run_async(scenario())
+
+
+def test_wizard_cancel_capture_signals_cancel_check_event():
+    """action_cancel_capture must set the cancel_check threading.Event passed to CaptureOptions."""
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    seen_checks: list = []
+
+    class BlockingEngine(FakeEngine):
+        def capture(self, url, options, *, progress=None):
+            seen_checks.append(options.cancel_check)
+            started.set()
+            release.wait(timeout=5.0)
+            return super().capture(url, options, progress=progress)
+
+    async def scenario():
+        app, _engine, _opened = make_app(BlockingEngine())
+        async with app.run_test(size=(120, 42)) as pilot:
+            for _ in range(5):
+                await pilot.pause()
+            wizard = app.surface("wizard")
+            await detect_url(pilot, wizard)
+            await start_capture_via_keyboard(pilot, wizard)
+            assert started.wait(timeout=3.0)
+            assert len(seen_checks) == 1
+            cancel_check = seen_checks[0]
+            assert callable(cancel_check)
+            assert cancel_check() is False
+
+            wizard.action_cancel_capture()
+            assert cancel_check() is True
+            release.set()
+
+    try:
+        run_async(scenario())
+    finally:
+        release.set()

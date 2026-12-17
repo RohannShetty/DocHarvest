@@ -36,7 +36,14 @@ from typing import Callable, Literal
 from urllib.parse import urlparse
 
 from .identity import canonical_domain
-from .output_contract import CapturedPage, PublishOutcome, utc_now_iso, publish
+from .io_utils import atomic_write_text
+from .output_contract import (
+    CapturedPage,
+    PublishOutcome,
+    derive_site_title,
+    publish,
+    utc_now_iso,
+)
 from .security import screen_pages
 from .storage.manager import LockHeldError, StorageManager, domain_to_path_name, parse_semver
 from .storage.versioning import VersionManager
@@ -267,7 +274,7 @@ def _apply_site_version_filter(
     if not tagged_any:
         warnings.append(
             "Site versions were requested but the site exposes none; "
-            "treating the whole capture as unversioned."
+            "nothing matches."
         )
         return []
 
@@ -441,16 +448,46 @@ def capture(
         raise CaptureError(str(exc)) from exc
 
     try:
+        # Resolve output routing up front so local-only captures never snapshot
+        # or mutate the library.
+        effective_output_mode = options.output_mode
+        local_dir = options.local_dir
+        if local_dir is None:
+            cwd = Path.cwd()
+            cwd_str = str(cwd).lower()
+            is_system_dir = (
+                "system32" in cwd_str
+                or "syswow64" in cwd_str
+                or cwd_str.startswith("c:\\windows")
+            )
+            if is_system_dir and effective_output_mode in ("both", "local"):
+                if effective_output_mode == "both":
+                    effective_output_mode = "library"
+                    warnings.append(
+                        f"Current working directory ({cwd}) is a system directory; local dump skipped, saved to Library."
+                    )
+                else:
+                    local_dir = Path.home() / "Downloads" / f"{path_name}-docs"
+                    warnings.append(
+                        f"Current working directory ({cwd}) is a system directory; local dump redirected to {local_dir}."
+                    )
+            elif not is_system_dir:
+                local_dir = cwd / f"{path_name}-docs"
+
         # ── Single snapshot point BEFORE download starts ────────────
         version_id: str | None = None
-        if options.snapshot and storage.domain_exists(domain):
+        if (
+            options.snapshot
+            and effective_output_mode in ("both", "library")
+            and storage.domain_exists(domain)
+        ):
             try:
                 version_id = versioning.snapshot(domain)
             except Exception as exc:  # noqa: BLE001 — snapshot is best-effort
                 warnings.append(f"Snapshot of previous capture failed: {exc}")
 
         # ── Download via the engine ─────────────────────────────────
-        engine_counts = {"discovered": None, "failed": 0}
+        engine_counts: dict = {"discovered": None, "failed": 0, "error": None}
 
         def on_engine_event(data: dict) -> None:
             phase = data.get("phase")
@@ -468,6 +505,8 @@ def capture(
                 emit(ProgressEvent(kind="failed",
                                    url=data.get("url"),
                                    message=data.get("error")))
+            elif phase == "done" and data.get("error"):
+                engine_counts["error"] = data.get("error")
 
         if options.cancel_check and options.cancel_check():
             raise CaptureError("Capture aborted by user")
@@ -580,40 +619,66 @@ def capture(
             if short_count:
                 pass
             else:
-                # Detect reason for 0 pages
-                is_spa = False
-                is_blocked = False
-                try:
-                    import requests
-                    from .providers.base import decode_response, looks_like_challenge_or_blocked, looks_like_spa_shell
-                    probe_sess = requests.Session()
-                    probe_resp = probe_sess.get(url, timeout=10)
-                    probe_html = decode_response(probe_resp)
-                    if looks_like_challenge_or_blocked(probe_html, probe_resp.status_code):
-                        is_blocked = True
-                    elif looks_like_spa_shell(probe_html):
-                        is_spa = True
-                except Exception:
-                    pass
-
-                if is_blocked:
-                    warnings.append(
-                        "Anti-bot or challenge interstitial detected (e.g. Cloudflare/DataDome). "
-                        "The target site blocked static HTTP requests."
-                    )
-                elif is_spa:
-                    if options.render:
+                engine_error = (
+                    raw.get("error") if isinstance(raw, dict) else None
+                ) or engine_counts["error"]
+                if engine_error:
+                    err_lower = str(engine_error).lower()
+                    if any(k in err_lower for k in ("anti-bot", "challenge", "blocked")):
                         warnings.append(
-                            "No content was captured for this source despite headless rendering (--render) being enabled. "
-                            "The target page did not render content within the timeout, or Playwright/Chromium failed to launch."
+                            "Anti-bot or challenge interstitial detected (e.g. Cloudflare/DataDome). "
+                            "The target site blocked static HTTP requests."
                         )
+                    elif "spa" in err_lower or "client-rendered" in err_lower:
+                        if options.render:
+                            warnings.append(
+                                "No content was captured for this source despite headless rendering (--render) being enabled. "
+                                "The target page did not render content within the timeout, or Playwright/Chromium failed to launch."
+                            )
+                        else:
+                            warnings.append(
+                                "No content was captured for this source. This documentation site appears to be "
+                                "client-rendered JavaScript (SPA) — try --render to execute JavaScript with a headless browser."
+                            )
+                    elif engine_error == "No content downloaded":
+                        warnings.append("No content was captured for this source.")
                     else:
-                        warnings.append(
-                            "No content was captured for this source. This documentation site appears to be "
-                            "client-rendered JavaScript (SPA) — try --render to execute JavaScript with a headless browser."
-                        )
+                        warnings.append(str(engine_error))
                 else:
-                    warnings.append("No content was captured for this source.")
+                    # Detect reason for 0 pages when the engine did not report one
+                    is_spa = False
+                    is_blocked = False
+                    try:
+                        import requests
+                        from .providers.base import decode_response, looks_like_challenge_or_blocked, looks_like_spa_shell
+                        probe_sess = requests.Session()
+                        probe_resp = probe_sess.get(url, timeout=10)
+                        probe_html = decode_response(probe_resp)
+                        if looks_like_challenge_or_blocked(probe_html, probe_resp.status_code):
+                            is_blocked = True
+                        elif looks_like_spa_shell(probe_html):
+                            is_spa = True
+                    except Exception:
+                        pass
+
+                    if is_blocked:
+                        warnings.append(
+                            "Anti-bot or challenge interstitial detected (e.g. Cloudflare/DataDome). "
+                            "The target site blocked static HTTP requests."
+                        )
+                    elif is_spa:
+                        if options.render:
+                            warnings.append(
+                                "No content was captured for this source despite headless rendering (--render) being enabled. "
+                                "The target page did not render content within the timeout, or Playwright/Chromium failed to launch."
+                            )
+                        else:
+                            warnings.append(
+                                "No content was captured for this source. This documentation site appears to be "
+                                "client-rendered JavaScript (SPA) — try --render to execute JavaScript with a headless browser."
+                            )
+                    else:
+                        warnings.append("No content was captured for this source.")
 
             emit(ProgressEvent(kind="written", count=0,
                                message="nothing written"))
@@ -647,31 +712,6 @@ def capture(
         warnings.extend(screening.warnings)
 
         # ── Output routing ──────────────────────────────────────────
-        effective_output_mode = options.output_mode
-        local_dir = options.local_dir
-        if local_dir is None:
-            cwd = Path.cwd()
-            cwd_str = str(cwd).lower()
-            is_system_dir = (
-                "system32" in cwd_str
-                or "syswow64" in cwd_str
-                or cwd_str.startswith("c:\\windows")
-            )
-            if is_system_dir and effective_output_mode in ("both", "local"):
-                # Redirect away from system directory
-                if effective_output_mode == "both":
-                    effective_output_mode = "library"
-                    warnings.append(
-                        f"Current working directory ({cwd}) is a system directory; local dump skipped, saved to Library."
-                    )
-                else:
-                    local_dir = Path.home() / "Downloads" / f"{path_name}-docs"
-                    warnings.append(
-                        f"Current working directory ({cwd}) is a system directory; local dump redirected to {local_dir}."
-                    )
-            elif not is_system_dir:
-                local_dir = cwd / f"{path_name}-docs"
-
         library_dir = storage.domain_dir(domain)
 
         outcome: PublishOutcome = publish(
@@ -683,19 +723,29 @@ def capture(
             local_dir=local_dir,
             library_dir=library_dir,
             security_findings=screening.manifest_findings() or None,
+            write_library_book=False,
         )
 
         # ── Library metadata + search index (library mode only) ────
-        book_text = outcome.book_file.read_text(encoding="utf-8") \
-            if outcome.book_file else ""
-        total_kb = round(outcome.bytes_written / 1024, 1)
+        book_text = outcome.book_text or (
+            outcome.book_file.read_text(encoding="utf-8")
+            if outcome.book_file and outcome.book_file.exists()
+            else ""
+        )
+        lib_bytes = (
+            outcome.library_bytes_written
+            if outcome.library_bytes_written > 0
+            else outcome.bytes_written
+        )
+        total_kb = round(lib_bytes / 1024, 1)
+        site_title = derive_site_title(pages, domain)
         if outcome.library_path is not None:
             try:
                 storage.save_doc(
                     domain=domain,
                     content=book_text,
                     url=url,
-                    title=(pages[0].title if pages else domain),
+                    title=site_title,
                     pages=len(pages),
                     provider=provider,
                     new_pages=len(pages),
@@ -703,6 +753,12 @@ def capture(
                 )
             except Exception as exc:  # noqa: BLE001 — metadata is best-effort
                 warnings.append(f"Library metadata update failed: {exc}")
+                try:
+                    latest_path = storage.latest_path(domain)
+                    if not latest_path.exists():
+                        atomic_write_text(latest_path, book_text)
+                except Exception:  # noqa: BLE001
+                    pass
 
             try:
                 from .search import SearchIndex

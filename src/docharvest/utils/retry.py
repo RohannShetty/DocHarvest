@@ -69,8 +69,8 @@ def create_session(
             retries = int(load_full_config().values.get("retry_attempts", DEFAULT_RETRIES))
             if retries < 0:
                 raise ValueError("retry_attempts cannot be negative")
-        except (TypeError, ValueError):
-            logger.warning("Invalid retry_attempts config; using %d", DEFAULT_RETRIES)
+        except Exception as exc:  # noqa: BLE001 — broken config must not break session creation
+            logger.warning("Invalid retry_attempts config (%s); using %d", exc, DEFAULT_RETRIES)
             retries = DEFAULT_RETRIES
 
     retry_strategy = Retry(

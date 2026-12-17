@@ -387,6 +387,62 @@ def test_gui_server_rejected_post_huge_body_is_not_drained():
         server.stop()
 
 
+def test_gui_server_head_events_and_static_do_not_hang_or_send_body():
+    """HEAD /api/events must return SSE headers immediately; HEAD / must send no body."""
+    server, _bridge, port = _run_server()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn.request("HEAD", "/api/events")
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert "text/event-stream" in (resp.getheader("Content-Type") or "")
+        assert resp.read() == b""
+        conn.close()
+
+        conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn2.request("HEAD", "/")
+        resp2 = conn2.getresponse()
+        assert resp2.status == 200
+        assert int(resp2.getheader("Content-Length") or "0") > 0
+        assert resp2.read() == b""
+        conn2.close()
+    finally:
+        server.stop()
+
+
+def test_gui_server_cors_allows_session_token_header():
+    """Preflight OPTIONS from allowed dev proxy origin must allow X-DocHarvest-Token."""
+    server, _bridge, port = _run_server()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/get_system_info",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-DocHarvest-Token",
+            },
+            method="OPTIONS",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            assert resp.status == 204
+            allow_headers = resp.headers.get("Access-Control-Allow-Headers") or ""
+            assert "X-DocHarvest-Token" in allow_headers
+    finally:
+        server.stop()
+
+
+def test_gui_server_shim_allowlists_sse_callbacks():
+    """Injected SSE dispatcher must allowlist onCaptureProgress and onCaptureDone."""
+    server, _bridge, port = _run_server()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0) as resp:
+            body = resp.read().decode("utf-8")
+        assert "payload.func === 'onCaptureProgress'" in body
+        assert "payload.func === 'onCaptureDone'" in body
+    finally:
+        server.stop()
+
+
 # ── RPC allowlist / session token / body-cap regressions (P1) ───────────────
 
 
@@ -466,6 +522,62 @@ def test_gui_server_rejects_oversized_post_body():
         server.stop()
 
 
+def test_gui_server_head_events_and_static_do_not_hang_or_send_body():
+    """HEAD /api/events must return SSE headers immediately; HEAD / must send no body."""
+    server, _bridge, port = _run_server()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn.request("HEAD", "/api/events")
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert "text/event-stream" in (resp.getheader("Content-Type") or "")
+        assert resp.read() == b""
+        conn.close()
+
+        conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn2.request("HEAD", "/")
+        resp2 = conn2.getresponse()
+        assert resp2.status == 200
+        assert int(resp2.getheader("Content-Length") or "0") > 0
+        assert resp2.read() == b""
+        conn2.close()
+    finally:
+        server.stop()
+
+
+def test_gui_server_cors_allows_session_token_header():
+    """Preflight OPTIONS from allowed dev proxy origin must allow X-DocHarvest-Token."""
+    server, _bridge, port = _run_server()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/get_system_info",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-DocHarvest-Token",
+            },
+            method="OPTIONS",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            assert resp.status == 204
+            allow_headers = resp.headers.get("Access-Control-Allow-Headers") or ""
+            assert "X-DocHarvest-Token" in allow_headers
+    finally:
+        server.stop()
+
+
+def test_gui_server_shim_allowlists_sse_callbacks():
+    """Injected SSE dispatcher must allowlist onCaptureProgress and onCaptureDone."""
+    server, _bridge, port = _run_server()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0) as resp:
+            body = resp.read().decode("utf-8")
+        assert "payload.func === 'onCaptureProgress'" in body
+        assert "payload.func === 'onCaptureDone'" in body
+    finally:
+        server.stop()
+
+
 def test_gui_server_rejects_absolute_oversized_post_body():
     """A Content-Length far beyond the cap is also rejected before reading."""
     import socket
@@ -489,5 +601,61 @@ def test_gui_server_rejects_absolute_oversized_post_body():
         finally:
             sock.close()
         assert bridge.get_system_info_calls == 0
+    finally:
+        server.stop()
+
+
+def test_gui_server_head_events_and_static_do_not_hang_or_send_body():
+    """HEAD /api/events must return SSE headers immediately; HEAD / must send no body."""
+    server, _bridge, port = _run_server()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn.request("HEAD", "/api/events")
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert "text/event-stream" in (resp.getheader("Content-Type") or "")
+        assert resp.read() == b""
+        conn.close()
+
+        conn2 = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        conn2.request("HEAD", "/")
+        resp2 = conn2.getresponse()
+        assert resp2.status == 200
+        assert int(resp2.getheader("Content-Length") or "0") > 0
+        assert resp2.read() == b""
+        conn2.close()
+    finally:
+        server.stop()
+
+
+def test_gui_server_cors_allows_session_token_header():
+    """Preflight OPTIONS from allowed dev proxy origin must allow X-DocHarvest-Token."""
+    server, _bridge, port = _run_server()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/get_system_info",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-DocHarvest-Token",
+            },
+            method="OPTIONS",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            assert resp.status == 204
+            allow_headers = resp.headers.get("Access-Control-Allow-Headers") or ""
+            assert "X-DocHarvest-Token" in allow_headers
+    finally:
+        server.stop()
+
+
+def test_gui_server_shim_allowlists_sse_callbacks():
+    """Injected SSE dispatcher must allowlist onCaptureProgress and onCaptureDone."""
+    server, _bridge, port = _run_server()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5.0) as resp:
+            body = resp.read().decode("utf-8")
+        assert "payload.func === 'onCaptureProgress'" in body
+        assert "payload.func === 'onCaptureDone'" in body
     finally:
         server.stop()

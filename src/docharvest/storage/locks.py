@@ -34,7 +34,10 @@ def _process_state(pid: int) -> str:
         kernel32 = ctypes.windll.kernel32
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         SYNCHRONIZE = 0x00100000
-        handle = kernel32.OpenProcess(
+        open_process = kernel32.OpenProcess
+        open_process.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        open_process.restype = ctypes.c_void_p
+        handle = open_process(
             PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid
         )
         if not handle:
@@ -43,13 +46,21 @@ def _process_state(pid: int) -> str:
             if err == ERROR_ACCESS_DENIED:
                 return "running"  # exists; we just cannot interrogate it
             return "not_running"  # ERROR_INVALID_PARAMETER (87) and friends
+        get_exit_code = kernel32.GetExitCodeProcess
+        get_exit_code.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        get_exit_code.restype = ctypes.c_int
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = [ctypes.c_void_p]
+        close_handle.restype = ctypes.c_int
         exit_code = ctypes.c_ulong()
         STILL_ACTIVE = 259
-        if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
-            alive = exit_code.value == STILL_ACTIVE
-        else:
-            alive = True  # cannot interrogate: do not authorize lock theft
-        kernel32.CloseHandle(handle)
+        try:
+            if get_exit_code(handle, ctypes.byref(exit_code)):
+                alive = exit_code.value == STILL_ACTIVE
+            else:
+                alive = True  # cannot interrogate: do not authorize lock theft
+        finally:
+            close_handle(handle)
         return "running" if alive else "not_running"
     except Exception:
         return "unknown"
@@ -103,6 +114,7 @@ class DomainLock:
             f"domain={self.domain}\n"
         )
         transient_retries = 0
+        stale_retries = 0
         while True:
             try:
                 fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -120,11 +132,19 @@ class DomainLock:
                 continue
             except FileExistsError:
                 if self._is_stale():
-                    # Steal the abandoned / dead lock and retry once.
+                    # Steal the abandoned / dead lock and retry up to a bounded limit.
+                    stale_retries += 1
+                    if stale_retries > 20:
+                        raise LockHeldError(
+                            f"Could not reclaim stale lock for '{self.domain}' "
+                            f"(lock: {self.path}) after repeated attempts."
+                        ) from None
                     try:
                         self.path.unlink()
-                    except OSError:
+                    except FileNotFoundError:
                         pass
+                    except OSError:
+                        time.sleep(0.005)
                     continue
                 raise LockHeldError(
                     f"Another DocHarvest run appears to be capturing "

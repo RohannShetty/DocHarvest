@@ -154,3 +154,80 @@ def test_identical_snapshots_show_quiet_state():
             assert "identical" in str(empty.content)
 
     run_async(scenario())
+
+
+def test_diff_added_page_displays_new_excerpt_when_present():
+    """Added pages with a new_excerpt must show it instead of falling back to '— new page —'."""
+    async def scenario():
+        from docharvest.tui.engine_protocol import DiffReport, PageChange
+
+        report = DiffReport(
+            domain="docs.example.com",
+            old_version="v1.0.0",
+            new_version="v1.1.0",
+            changes=(
+                PageChange(
+                    page="Webhooks",
+                    status="added",
+                    lines_added=10,
+                    new_excerpt="Webhook signature verification guide.",
+                ),
+                PageChange(
+                    page="EmptyAdded",
+                    status="added",
+                    lines_added=1,
+                    new_excerpt=None,
+                ),
+            ),
+            unchanged_pages=0,
+        )
+        app, _engine, _opened = make_app(FakeEngine(diff=report))
+        async with app.run_test(size=(120, 42)) as pilot:
+            for _ in range(5):
+                await pilot.pause()
+            surface = go_diff(app)
+            surface.query_one("#diff-domain", Select).value = "docs.example.com"
+            await pilot.pause()
+            await pilot.click("#compare-btn")
+
+            table = surface.query_one("#changes-table", DataTable)
+            assert await wait_until(pilot, lambda: table.row_count == 2)
+
+            surface._show_excerpt(0)
+            assert "Webhook signature verification guide." in str(
+                surface.query_one("#new-excerpt", Static).content
+            )
+            surface._show_excerpt(1)
+            assert "new page" in str(
+                surface.query_one("#new-excerpt", Static).content
+            )
+
+    run_async(scenario())
+
+
+def test_real_engine_diff_snapshots_preserves_duplicate_headings(tmp_path, monkeypatch):
+    """Duplicate headings across sections must not overwrite each other in diff_snapshots."""
+    from docharvest.storage import StorageManager
+    from docharvest.tui.real_engine import RealEngine
+
+    storage = StorageManager(base_dir=tmp_path)
+    domain = "docs.dupheadings.test"
+    vdir = storage.versions_dir(domain)
+    vdir.mkdir(parents=True, exist_ok=True)
+    (vdir / "v1.0.0.md").write_text(
+        "# Auth\n\n## Overview\n\nOld auth overview.\n\n"
+        "# Billing\n\n## Overview\n\nBilling overview unchanged.\n",
+        encoding="utf-8",
+    )
+    (vdir / "v1.0.1.md").write_text(
+        "# Auth\n\n## Overview\n\nNew auth overview!\n\n"
+        "# Billing\n\n## Overview\n\nBilling overview unchanged.\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr("docharvest.tui.real_engine._storage_manager", lambda: storage)
+    report = RealEngine().diff_snapshots(domain, "v1.0.0", "v1.0.1")
+
+    changed_pages = [c.page for c in report.changes if c.status == "changed"]
+    assert "Overview" in changed_pages
+    assert report.unchanged_pages == 3

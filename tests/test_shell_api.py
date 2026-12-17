@@ -400,6 +400,7 @@ class TestSiteVersions:
         )
         assert result.pages_captured == 0
         assert any("exposes none" in w for w in result.warnings)
+        assert all("treating the whole capture as unversioned" not in w for w in result.warnings)
 
 
 # ── Snapshot & locking ──────────────────────────────────────────────────
@@ -529,7 +530,111 @@ class TestCancelCheck:
 
         engine = FakeEngine(on_start=_raise)
         options = CaptureOptions(local_dir=tmp_path / "out")
-        # Current facade behavior: only TypeError is converted to CaptureError;
+        # current facade behavior: only TypeError is converted to CaptureError;
         # an engine RuntimeError propagates unchanged.
         with pytest.raises(RuntimeError, match="Capture aborted by user"):
             run_capture(tmp_path, options, engine=engine)
+
+
+class TestApiWpA3Regressions:
+    def test_local_mode_skips_snapshot_even_when_domain_exists(self, tmp_path, library):
+        domain = "docs.example.com"
+        library.save_doc(
+            domain=domain,
+            content="Existing",
+            url="https://docs.example.com/",
+            title="Existing",
+            pages=1,
+            provider="gitbook",
+            new_pages=1,
+            size_kb=0.1,
+        )
+        options = CaptureOptions(
+            output_mode="local",
+            local_dir=tmp_path / "out",
+            snapshot=True,
+        )
+        result = run_capture(tmp_path, options=options)
+        assert result.version_id is None
+        assert sorted(
+            p.name for p in library.versions_dir(domain).glob("*.md")
+        ) == ["v1.0.0.md"]
+
+    def test_both_mode_records_library_only_total_kb_and_derived_title(self, tmp_path, library):
+        pages = [
+            {"url": "https://docs.example.com/z", "title": "", "content": "# Zed\n\nBody text.", "site_version": ""},
+            {"url": "https://docs.example.com/a", "title": "Derived Alpha", "content": "# Derived Alpha\n\nBody.", "site_version": ""},
+        ]
+        res_both = run_capture(
+            tmp_path,
+            options=CaptureOptions(output_mode="both", local_dir=tmp_path / "out"),
+            engine=FakeEngine(pages=pages),
+        )
+        both_kb = library.get_metadata("docs.example.com")["total_size_kb"]
+        assert library.get_metadata("docs.example.com")["title"] == "Derived Alpha"
+
+        # Compare against library-only capture size on a fresh library
+        lib2 = StorageManager(base_dir=tmp_path / "library2")
+        orig_storage = api._default_storage
+        api._default_storage = lambda: lib2
+        try:
+            run_capture(
+                tmp_path,
+                options=CaptureOptions(output_mode="library"),
+                engine=FakeEngine(pages=pages),
+            )
+        finally:
+            api._default_storage = orig_storage
+        lib_only_kb = lib2.get_metadata("docs.example.com")["total_size_kb"]
+        assert both_kb == lib_only_kb
+        assert res_both.pages_captured == 2
+
+    def test_docs_md_written_atomically_once_in_library_capture(self, tmp_path, library, monkeypatch):
+        from docharvest import output_contract
+        from docharvest.storage import manager as storage_manager
+
+        writes: list[Path] = []
+        orig_oc_write = output_contract.atomic_write_text
+        orig_sm_write = storage_manager.atomic_write_text
+
+        def track_oc(path, text):
+            writes.append(Path(path))
+            return orig_oc_write(path, text)
+
+        def track_sm(path, text):
+            writes.append(Path(path))
+            return orig_sm_write(path, text)
+
+        monkeypatch.setattr(output_contract, "atomic_write_text", track_oc)
+        monkeypatch.setattr(storage_manager, "atomic_write_text", track_sm)
+
+        run_capture(
+            tmp_path,
+            options=CaptureOptions(output_mode="both", local_dir=tmp_path / "out"),
+        )
+        docs_md_writes = [p for p in writes if p.name == "docs.md"]
+        assert len(docs_md_writes) == 1
+
+    def test_empty_capture_skips_duplicate_http_probe_when_engine_reports_error(
+        self, tmp_path, library, monkeypatch
+    ):
+        import requests
+
+        probe_calls: list[str] = []
+
+        def fail_get(self, url, **kwargs):
+            probe_calls.append(url)
+            raise AssertionError("duplicate HTTP probe should not run")
+
+        monkeypatch.setattr(requests.Session, "get", fail_get)
+        engine = FakeEngine(
+            raw_override={
+                "pages": [],
+                "provider": "generic",
+                "error": "Anti-bot challenge detected (Cloudflare/DataDome blocked static requests)",
+            }
+        )
+        result = run_capture(tmp_path, engine=engine)
+        assert result.pages_captured == 0
+        assert probe_calls == []
+        assert any("anti-bot" in w.lower() for w in result.warnings)

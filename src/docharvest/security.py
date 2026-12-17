@@ -97,8 +97,6 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 # Zero-width and bidi controls used to hide text from a human reader.
 _HIDDEN_CHARS = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 
-_INJECTION_CLASSES = {name for name, _rx, _conf in _INJECTION_PATTERNS}
-
 _QUOTE_RE = re.compile(r"^\s*>.*$", re.MULTILINE)
 
 #: Modes: ``flag`` (default) reports only; ``off`` skips the pass.
@@ -166,6 +164,10 @@ def _line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
+def _column_of(text: str, offset: int) -> int:
+    return offset - text.rfind("\n", 0, offset)
+
+
 def _mask_secret(value: str) -> str:
     value = value.strip()
     if len(value) <= 8:
@@ -188,8 +190,7 @@ def scan_text(url: str, content: str, *, ignore_code_blocks: bool = True) -> lis
 
     visible = _strip_ignored_for_injection(content) if ignore_code_blocks else content
     for kind, pattern, confidence in _INJECTION_PATTERNS:
-        haystack = visible if kind in _INJECTION_CLASSES else content
-        for match in pattern.finditer(haystack):
+        for match in pattern.finditer(visible):
             snippet = match.group(0).strip().replace("\n", " ")[:120]
             findings.append(
                 Finding(
@@ -197,13 +198,12 @@ def scan_text(url: str, content: str, *, ignore_code_blocks: bool = True) -> lis
                     kind=kind,
                     confidence=confidence,
                     url=url,
-                    line=_line_of(haystack, match.start()),
+                    line=_line_of(visible, match.start()),
                     snippet=snippet,
                 )
             )
 
-    hidden = _HIDDEN_CHARS.search(content)
-    if hidden:
+    for hidden in _HIDDEN_CHARS.finditer(content):
         findings.append(
             Finding(
                 cls="injection",
@@ -211,7 +211,7 @@ def scan_text(url: str, content: str, *, ignore_code_blocks: bool = True) -> lis
                 confidence="high",
                 url=url,
                 line=_line_of(content, hidden.start()),
-                snippet=f"{hidden.group(0)!r} at column {hidden.start()}",
+                snippet=f"{hidden.group(0)!r} at column {_column_of(content, hidden.start())}",
             )
         )
 

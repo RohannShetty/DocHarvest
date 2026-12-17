@@ -256,12 +256,20 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
             def __init__(self, title: str = ""):
                 super().__init__()
                 self.doc_title = title
+                self.unicode_ok = False
 
             def header(self):
                 if self.page_no() > 1:
                     self.set_font(self.font_body, "I", 8)
                     self.set_text_color(140, 140, 140)
-                    self.cell(self.epw, 6, self.doc_title, align="R", new_x="LMARGIN", new_y="NEXT")
+                    self.cell(
+                        self.epw,
+                        6,
+                        _pdf_safe(self.doc_title, self.unicode_ok),
+                        align="R",
+                        new_x="LMARGIN",
+                        new_y="NEXT",
+                    )
                     self.ln(4)
 
             def footer(self):
@@ -274,6 +282,7 @@ def export_to_pdf(md_path: str | Path, output_path: str | Path) -> str:
         pdf = DocPDF(title=title)
         body_font, mono_font, unicode_ok = _register_unicode_fonts(pdf)
         pdf.font_body = body_font
+        pdf.unicode_ok = unicode_ok
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
 

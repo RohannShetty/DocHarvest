@@ -28,6 +28,7 @@ import asyncio
 import inspect
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -58,14 +59,66 @@ except ImportError:  # pragma: no cover - api.py ships with the v7 shell
     CaptureOptions = None  # type: ignore[assignment,misc]
     _default_capture = None  # type: ignore[assignment]
 
-# ── Search import (graceful fallback if module not yet built) ────────
+# ── Shared singletons (lazy-initialized on first use) ────────────────
+#
+# Avoid touching the filesystem or SQLite at import time; tests may
+# monkeypatch ``_storage``, ``_versioning``, or ``_search`` (including to
+# ``None`` to simulate unavailable backends).
 
-try:
-    from docharvest.search import SearchIndex
+from docharvest.storage import domain_to_path_name  # noqa: E402
 
-    _search = SearchIndex()
-except Exception:
-    _search = None  # type: ignore[assignment]
+_UNSET: Any = object()
+_init_lock = threading.Lock()
+_storage: Any = _UNSET
+_default_storage: Any = None
+_versioning: Any = _UNSET
+_search: Any = _UNSET
+
+
+def _get_storage() -> Any:
+    global _storage, _default_storage
+    if _storage is not _UNSET:
+        return _storage
+    with _init_lock:
+        if _storage is _UNSET:
+            from docharvest.storage import StorageManager
+
+            _default_storage = StorageManager()
+            _storage = _default_storage
+        return _storage
+
+
+def _get_versioning() -> Any:
+    global _versioning
+    if _versioning is not _UNSET:
+        return _versioning
+    storage = _get_storage()
+    if storage is None:
+        return None
+    with _init_lock:
+        if _versioning is not _UNSET:
+            return _versioning
+        from docharvest.storage import VersionManager
+
+        vm = VersionManager(storage)
+        if storage is _default_storage:
+            _versioning = vm
+        return vm
+
+
+def _get_search() -> Any:
+    global _search
+    if _search is not _UNSET:
+        return _search
+    with _init_lock:
+        if _search is _UNSET:
+            try:
+                from docharvest.search import SearchIndex
+
+                _search = SearchIndex()
+            except Exception:
+                _search = None
+        return _search
 
 # ── Logger ───────────────────────────────────────────────────────────
 
@@ -91,13 +144,6 @@ if "version" in _FASTMCP_PARAMS:
     _MCP_KWARGS["version"] = __version__
 
 mcp = FastMCP("docharvest", **_MCP_KWARGS)
-
-# ── Shared singletons ───────────────────────────────────────────────
-
-from docharvest.storage import StorageManager, VersionManager, domain_to_path_name  # noqa: E402
-
-_storage = StorageManager()
-_versioning = VersionManager(_storage)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
@@ -350,7 +396,8 @@ async def search_docs(
     Returns:
         List of matching sections with title, url, snippet, domain, and rank.
     """
-    if _search is None:
+    search_idx = _get_search()
+    if search_idx is None:
         # FTS5 ships in Python's stdlib sqlite3 on all supported platforms;
         # reaching this means the installed package itself is broken/incomplete.
         return [
@@ -370,7 +417,8 @@ def _search_docs_blocking(
     query: str, domain: Optional[str], limit: int, max_tokens: int
 ) -> list[dict]:
     try:
-        results = _search.search(query, domain=domain, limit=min(limit, 50))  # type: ignore[union-attr]
+        search_idx = _get_search()
+        results = search_idx.search(query, domain=domain, limit=min(limit, 50))
         return _bound_search_results(results, max_tokens)
     except Exception as exc:
         return [{"error": str(exc)}]
@@ -392,8 +440,9 @@ async def list_domains() -> list[dict]:
 
 def _list_domains_blocking() -> list[dict]:
     try:
-        domains = _storage.list_domains()
-        return [d for d in domains if _storage.domain_exists(d.get("domain", ""))]
+        storage = _get_storage()
+        domains = storage.list_domains()
+        return [d for d in domains if storage.domain_exists(d.get("domain", ""))]
     except Exception as exc:
         return [{"error": str(exc)}]
 
@@ -417,7 +466,7 @@ async def find_docs(query: str, limit: int = 10) -> list[dict]:
 
 def _find_docs_blocking(query: str, limit: int) -> list[dict]:
     try:
-        domains = _storage.list_domains()
+        domains = _get_storage().list_domains()
         q = query.strip().lower()
         matches = []
         for d in domains:
@@ -491,6 +540,8 @@ def _read_doc_blocking(
 ) -> dict:
     domain = canonical_domain(domain)
     try:
+        storage = _get_storage()
+        versioning = _get_versioning()
         # 1. If path is provided, attempt to load that specific page.
         if path:
             clean_p = path.replace("\\", "/")
@@ -500,7 +551,7 @@ def _read_doc_blocking(
                 # Honor the requested version: the version snapshot holds the
                 # whole book, so locate this page's section inside it instead
                 # of silently returning the live page tree.
-                if _versioning is None:
+                if versioning is None:
                     return {
                         "domain": domain,
                         "path": path,
@@ -508,7 +559,7 @@ def _read_doc_blocking(
                         "found": False,
                         "error": f"Versioning unavailable for domain '{domain}'",
                     }
-                version_book = _versioning.get_version_content(domain, version)
+                version_book = versioning.get_version_content(domain, version)
                 if version_book is None:
                     return {
                         "domain": domain,
@@ -520,9 +571,9 @@ def _read_doc_blocking(
                 page_content = _page_section_in_book(version_book, clean_p, domain)
                 page_source = version_book
             else:
-                page_content = _storage.load_page(domain, clean_p)
+                page_content = storage.load_page(domain, clean_p)
                 if page_content is None and not clean_p.endswith(".md"):
-                    page_content = _storage.load_page(domain, f"{clean_p}.md")
+                    page_content = storage.load_page(domain, f"{clean_p}.md")
 
             if page_content is None:
                 # A requested page that does not exist must be found: False —
@@ -554,9 +605,9 @@ def _read_doc_blocking(
 
         # 2. Load the combined book or versioned content
         if version:
-            raw_content = _versioning.get_version_content(domain, version)
+            raw_content = versioning.get_version_content(domain, version)
         else:
-            raw_content = _storage.load_doc(domain)
+            raw_content = storage.load_doc(domain)
 
         if raw_content is None:
             return {
@@ -592,13 +643,14 @@ def _page_section_in_book(
     """Locate a page's section inside a combined book for *clean_p*.
 
     The version snapshot is the whole book, so a page read must extract the
-    section covered by that page. The page's own title is looked up from the
-    live page file (frontmatter ``title`` or first ``#`` heading), then the
-    book is split on headings and the matching section returned. Falls back
-    to the path stem so ``api/auth.md`` can still find an ``# Auth`` section.
-    None when the page cannot be located in the given book.
+    full page block (including any ``##``/``###`` subsections) up to the
+    next page boundary (next heading at the same or higher level, or its
+    preceding ``---`` divider). The page's own title is looked up from the
+    live page file (frontmatter ``title`` or first ``#`` heading), with a
+    path-stem fallback so ``api/auth.md`` still finds ``# Auth``. Returns
+    ``None`` when the page cannot be located in the given book.
     """
-    from docharvest.splitter import _split_markdown_sections
+    from docharvest.splitter import iter_markdown_sections
 
     headings: list[str] = []
     title = _page_title_from_live(domain, clean_p)
@@ -612,19 +664,41 @@ def _page_section_in_book(
         return None
 
     wanted = {_normalize_topic_text(h) for h in headings if h.strip()}
-    for sec in _split_markdown_sections(book):
-        first_line = sec.split("\n", 1)[0]
-        heading_norm = _normalize_topic_text(first_line)
-        if heading_norm in wanted:
-            return sec
-    return None
+    sections = iter_markdown_sections(book)
+    if not sections:
+        return None
+
+    start_idx: Optional[int] = None
+    for idx, sec in enumerate(sections):
+        if sec.level == 1 and _normalize_topic_text(sec.heading) in wanted:
+            start_idx = idx
+            break
+    if start_idx is None:
+        for idx, sec in enumerate(sections):
+            if sec.level >= 1 and _normalize_topic_text(sec.heading) in wanted:
+                start_idx = idx
+                break
+    if start_idx is None:
+        return None
+
+    start_level = sections[start_idx].level
+    parts = [sections[start_idx].raw]
+    for sec in sections[start_idx + 1 :]:
+        if sec.level <= start_level:
+            break
+        parts.append(sec.raw)
+
+    block = "".join(parts)
+    block = re.sub(r"(?:\r?\n)+---\s*$", "", block)
+    return block.rstrip()
 
 
 def _page_title_from_live(domain: str, clean_p: str) -> Optional[str]:
     """Read the page's title (frontmatter ``title`` or first ``#`` heading)."""
-    raw = _storage.load_page(domain, clean_p)
+    storage = _get_storage()
+    raw = storage.load_page(domain, clean_p)
     if raw is None and not clean_p.endswith(".md"):
-        raw = _storage.load_page(domain, f"{clean_p}.md")
+        raw = storage.load_page(domain, f"{clean_p}.md")
     if raw is None:
         return None
     fm, body = parse_frontmatter(raw)
@@ -657,12 +731,13 @@ async def get_doc(
 def _get_doc_blocking(domain: str, version: Optional[str]) -> dict:
     domain = canonical_domain(domain)
     try:
+        storage = _get_storage()
         if version:
-            content = _versioning.get_version_content(domain, version)
+            content = _get_versioning().get_version_content(domain, version)
             v = version
         else:
-            content = _storage.load_doc(domain)
-            meta = _storage.get_metadata(domain)
+            content = storage.load_doc(domain)
+            meta = storage.get_metadata(domain)
             v = meta.get("latest_version", "latest") if meta else "latest"
 
         if content is None:
@@ -703,7 +778,7 @@ async def diff_versions(
 def _diff_versions_blocking(domain: str, v1: str, v2: str) -> dict:
     domain = canonical_domain(domain)
     try:
-        diff_text = _versioning.diff(domain, v1, v2)
+        diff_text = _get_versioning().diff(domain, v1, v2)
         added = sum(
             1 for l in diff_text.split("\n") if l.startswith("+") and not l.startswith("+++")
         )
@@ -738,9 +813,9 @@ async def list_versions(domain: str) -> list[dict]:
 def _list_versions_blocking(domain: str) -> list[dict]:
     domain = canonical_domain(domain)
     try:
-        versions = _versioning.get_versions(domain)
+        versions = _get_versioning().get_versions(domain)
         if not versions:
-            meta = _storage.get_metadata(domain)
+            meta = _get_storage().get_metadata(domain)
             if meta:
                 versions = meta.get("versions", [])
         return versions
@@ -768,18 +843,19 @@ async def export_docs(
 def _export_docs_blocking(domain: str, format: str) -> dict:
     domain = canonical_domain(domain)
     try:
-        content = _storage.load_doc(domain)
+        storage = _get_storage()
+        content = storage.load_doc(domain)
         if content is None:
             return {"error": f"No content found for {domain}"}
 
         if format == "jsonl":
-            export_path = _storage.domain_dir(domain) / f"{domain_to_path_name(domain)}_export.jsonl"
+            export_path = storage.domain_dir(domain) / f"{domain_to_path_name(domain)}_export.jsonl"
             from docharvest.utils.export import StoragePageSource, export_to_jsonl
 
             # export_to_jsonl needs a get_pages() provider; wrap the raw
             # StorageManager (same adapter the CLI uses) so the file is
             # actually written instead of silently logging an error.
-            count = export_to_jsonl(domain, StoragePageSource(_storage, domain), str(export_path))
+            count = export_to_jsonl(domain, StoragePageSource(storage, domain), str(export_path))
             if count == 0:
                 # Legacy libraries (captured before granular page storage)
                 # have an empty pages/ tree. Never leave a 0-byte export
@@ -811,10 +887,10 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
         if format == "pdf":
             from docharvest.utils.export import export_to_pdf
 
-            md_path = _storage.latest_path(domain)
+            md_path = storage.latest_path(domain)
             if not md_path.exists():
                 return {"error": f"No markdown source found for {domain} to render PDF"}
-            dest = _storage.domain_dir(domain) / f"{domain_to_path_name(domain)}-docs.pdf"
+            dest = storage.domain_dir(domain) / f"{domain_to_path_name(domain)}-docs.pdf"
             actual = export_to_pdf(md_path, dest)
             return {
                 "path": str(actual),
@@ -841,7 +917,7 @@ def _export_docs_blocking(domain: str, format: str) -> dict:
 
         if format == "markdown" or format == "md":
             return {
-                "path": str(_storage.latest_path(domain)),
+                "path": str(storage.latest_path(domain)),
                 "format": "markdown",
                 "length": len(content),
                 "preview": content[:2000],
@@ -881,11 +957,17 @@ async def get_changelog(domain: str) -> dict:
 def _get_changelog_blocking(domain: str) -> dict:
     domain = canonical_domain(domain)
     try:
-        entries = _versioning.changelog(domain)
+        versioning = _get_versioning()
+        entries = versioning.changelog(domain)
+        versions = versioning.get_versions(domain)
+        if isinstance(versions, (list, tuple)):
+            total_versions = len(versions)
+        else:
+            total_versions = len(entries) + 1 if entries else 0
         return {
             "domain": domain,
             "entries": entries,
-            "total_versions": len(entries) + 1,
+            "total_versions": total_versions,
         }
     except Exception as exc:
         return {"error": str(exc)}
@@ -918,7 +1000,7 @@ def _query_doc_graph_blocking(domain: str, query: str, limit: int) -> dict:
         from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
-        domain_dir = _storage.domain_dir(domain)
+        domain_dir = _get_storage().domain_dir(domain)
         pages_dir = domain_dir / "pages"
         graph = load_graph_cached(domain, pages_dir)
         return graph.query(query, limit=limit)
@@ -948,7 +1030,7 @@ def _get_related_concepts_blocking(domain: str, concept: str) -> dict:
         from docharvest.search.graph import load_graph_cached
 
         domain = canonical_domain(domain)
-        domain_dir = _storage.domain_dir(domain)
+        domain_dir = _get_storage().domain_dir(domain)
         pages_dir = domain_dir / "pages"
         graph = load_graph_cached(domain, pages_dir)
         return graph.get_related_concepts(concept)
@@ -972,7 +1054,7 @@ if hasattr(mcp, "resource"):
 
 def _get_book_resource_blocking(domain: str) -> str:
     domain = canonical_domain(domain)
-    content = _storage.load_doc(domain)
+    content = _get_storage().load_doc(domain)
     if content is None:
         return f"No documentation found for domain: {domain}"
     return content
@@ -980,7 +1062,7 @@ def _get_book_resource_blocking(domain: str) -> str:
 
 def _get_manifest_resource_blocking(domain: str) -> str:
     domain = canonical_domain(domain)
-    manifest_path = _storage.domain_dir(domain) / "llms.txt"
+    manifest_path = _get_storage().domain_dir(domain) / "llms.txt"
     if manifest_path.exists():
         try:
             return manifest_path.read_text(encoding="utf-8")
@@ -1036,6 +1118,18 @@ def main(profile: str = "full") -> None:
             # instance is idempotent per-instance and never touches the
             # module-level tool manager.
             profile_server.tool()(fn)
+    if hasattr(profile_server, "resource"):
+        book_fn = module_globals.get("get_book_resource")
+        if callable(book_fn):
+            profile_server.resource("docs://{domain}/book")(book_fn)
+        manifest_fn = module_globals.get("get_manifest_resource")
+        if callable(manifest_fn):
+            profile_server.resource("docs://{domain}/manifest")(manifest_fn)
+    if hasattr(profile_server, "prompt"):
+        for prompt_name in ("search_docset", "summarize_library"):
+            prompt_fn = module_globals.get(prompt_name)
+            if callable(prompt_fn):
+                profile_server.prompt()(prompt_fn)
     profile_server.run(transport="stdio")
 
 if __name__ == "__main__":

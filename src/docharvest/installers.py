@@ -144,9 +144,84 @@ def _standard_payload(client: ClientSpec, spec: ServerSpec) -> dict[str, object]
 
 
 def _strip_jsonc(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    text = re.sub(r"(^|\s)//.*?$", r"\1", text, flags=re.MULTILINE)
-    return re.sub(r",\s*([}\]])", r"\1", text)
+    """Strip ``//`` line comments, ``/* */`` block comments, and trailing commas.
+
+    Uses a string-literal-aware scanner so URLs (``"https://..."``) and comment
+    tokens inside quoted JSON strings are never modified.
+    """
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    in_string = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif text[i : i + 2] == "//":
+            i += 2
+            while i < n and text[i] not in ("\r", "\n"):
+                i += 1
+        elif text[i : i + 2] == "/*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                break
+            for c in text[i : end + 2]:
+                if c == "\n":
+                    out.append("\n")
+            i = end + 2
+        else:
+            out.append(ch)
+            i += 1
+
+    cleaned = "".join(out)
+    result: list[str] = []
+    m = len(cleaned)
+    j = 0
+    in_string = False
+    while j < m:
+        ch = cleaned[j]
+        if in_string:
+            result.append(ch)
+            if ch == "\\" and j + 1 < m:
+                result.append(cleaned[j + 1])
+                j += 2
+                continue
+            if ch == '"':
+                in_string = False
+            j += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            result.append(ch)
+            j += 1
+        elif ch == ",":
+            k = j + 1
+            while k < m and cleaned[k] in " \t\r\n":
+                k += 1
+            if k < m and cleaned[k] in "}]":
+                j += 1
+                continue
+            result.append(ch)
+            j += 1
+        else:
+            result.append(ch)
+            j += 1
+
+    return "".join(result)
 
 
 def _parse_json(text: str, *, jsonc: bool = False) -> dict[str, object]:
@@ -228,17 +303,11 @@ def _yaml_scalar(value: object) -> str:
 def _render_yaml(
     client: ClientSpec, spec: ServerSpec, existing: str | None, *, force: bool = False
 ) -> str:
-    text = (existing or "").rstrip()
-    duplicate = re.compile(r"(?ms)^  docharvest:\s*$.*?(?=^  \S|\Z)")
-    if duplicate.search(text):
-        if not force:
-            raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
-        text = duplicate.sub("", text).rstrip()
-    block = [client.key + ":", "  docharvest:", "    name: docharvest"]
+    entry_lines = ["  docharvest:", "    name: docharvest"]
     if spec.remote:
-        block.append(f"    uri: {_yaml_scalar(spec.url or '')}")
+        entry_lines.append(f"    uri: {_yaml_scalar(spec.url or '')}")
     else:
-        block.extend(
+        entry_lines.extend(
             [
                 "    type: stdio",
                 f"    cmd: {_yaml_scalar(spec.command)}",
@@ -246,11 +315,75 @@ def _render_yaml(
             ]
         )
         if spec.env:
-            block.append("    env:")
-            block.extend(f"      {key}: {_yaml_scalar(value)}" for key, value in spec.env.items())
-    if text:
-        return text + "\n" + "\n".join(block) + "\n"
-    return "\n".join(block) + "\n"
+            entry_lines.append("    env:")
+            entry_lines.extend(f"      {key}: {_yaml_scalar(value)}" for key, value in spec.env.items())
+
+    raw = (existing or "").rstrip()
+    if not raw:
+        return "\n".join([client.key + ":", *entry_lines]) + "\n"
+
+    lines = raw.splitlines()
+    top_key_re = re.compile(rf"^{re.escape(client.key)}:\s*(.*)$")
+    key_idx: int | None = None
+    for idx, line in enumerate(lines):
+        m = top_key_re.match(line)
+        if not m:
+            continue
+        remainder = m.group(1).strip()
+        if remainder.startswith("#") or remainder == "":
+            key_idx = idx
+            break
+        if remainder == "{}" or remainder.startswith("{} #") or remainder.startswith("{}#"):
+            lines[idx] = f"{client.key}:"
+            key_idx = idx
+            break
+        raise ValueError(f"Configuration key {client.key!r} must be a mapping")
+
+    if key_idx is None:
+        duplicate = re.compile(r"(?ms)^  docharvest:\s*$.*?(?=^(?:\S|  \S)|\Z)")
+        if duplicate.search(raw):
+            if not force:
+                raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
+            raw = duplicate.sub("", raw).rstrip()
+        prefix = (raw + "\n") if raw else ""
+        return prefix + "\n".join([client.key + ":", *entry_lines]) + "\n"
+
+    block_end = len(lines)
+    for idx in range(key_idx + 1, len(lines)):
+        line = lines[idx]
+        if line.strip() and not line.lstrip().startswith("#") and not line[0].isspace():
+            block_end = idx
+            break
+
+    dup_re = re.compile(r"^([ \t]+)docharvest:\s*(?:#.*)?$")
+    j = key_idx + 1
+    while j < block_end:
+        dm = dup_re.match(lines[j])
+        if dm:
+            if not force:
+                raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
+            indent_len = len(dm.group(1))
+            sub_end = j + 1
+            while sub_end < block_end:
+                sub_line = lines[sub_end]
+                if not sub_line.strip() or sub_line.lstrip().startswith("#"):
+                    sub_end += 1
+                    continue
+                if len(sub_line) - len(sub_line.lstrip()) > indent_len:
+                    sub_end += 1
+                    continue
+                break
+            del lines[j:sub_end]
+            block_end -= sub_end - j
+            continue
+        j += 1
+
+    insert_at = block_end
+    while insert_at > key_idx + 1 and not lines[insert_at - 1].strip():
+        insert_at -= 1
+
+    merged = lines[:insert_at] + entry_lines + lines[insert_at:]
+    return "\n".join(merged).rstrip() + "\n"
 
 
 def render_config(

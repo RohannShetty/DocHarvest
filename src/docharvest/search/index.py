@@ -89,7 +89,8 @@ def _get_connection(base_dir: Optional[Path] = None) -> sqlite3.Connection:
     db_path = _get_db_path(base_dir)
     conn = sqlite3.connect(str(db_path))
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=OFF")  # Faster bulk indexing
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
 

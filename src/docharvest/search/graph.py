@@ -10,6 +10,7 @@ from __future__ import annotations
 import posixpath
 import re
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -41,6 +42,7 @@ class DocGraph:
         self.nodes: Dict[str, GraphNode] = {}
         self.edges: List[GraphEdge] = []
         self._adjacency: Dict[str, List[GraphEdge]] = {}
+        self._edge_keys: Set[tuple[str, str, str]] = set()
 
     def add_node(self, node: GraphNode) -> None:
         if node.id not in self.nodes:
@@ -48,6 +50,10 @@ class DocGraph:
             self._adjacency[node.id] = []
 
     def add_edge(self, edge: GraphEdge) -> None:
+        key = (edge.source_id, edge.target_id, edge.relation)
+        if key in self._edge_keys:
+            return
+        self._edge_keys.add(key)
         self.edges.append(edge)
         if edge.source_id not in self._adjacency:
             self._adjacency[edge.source_id] = []
@@ -172,7 +178,7 @@ class DocGraph:
 
 def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
     """Construct a DocGraph by parsing markdown files in a harvested pages directory."""
-    from docharvest.splitter import iter_markdown_sections
+    from docharvest.splitter import blank_markdown_fences, iter_markdown_sections
 
     graph = DocGraph(domain)
     if not pages_dir.exists() or not pages_dir.is_dir():
@@ -243,8 +249,10 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
                 relation="contains",
             ))
 
+        unfenced_content = blank_markdown_fences(content)
+
         # Extract API endpoints (e.g. GET /api/v1/..., POST /auth/...)
-        endpoint_matches = re.finditer(r"\b(GET|POST|PUT|DELETE|PATCH)\s+([/\w\-_{}]+)", content)
+        endpoint_matches = re.finditer(r"\b(GET|POST|PUT|DELETE|PATCH)\s+(/[\w\-_{}/]*)", unfenced_content)
         for ep_match in endpoint_matches:
             method, ep_path = ep_match.group(1), ep_match.group(2)
             ep_label = f"{method} {ep_path}"
@@ -269,7 +277,7 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
             ))
 
         # Extract markdown internal links [text](other.md)
-        link_matches = re.finditer(r"\[([^\]]+)\]\(([^)]+\.md)\)", content)
+        link_matches = re.finditer(r"\[([^\]]+)\]\(([^)]+\.md)\)", unfenced_content)
         for link_match in link_matches:
             link_target = link_match.group(2)
             if "://" in link_target:
@@ -297,7 +305,8 @@ def build_graph_from_pages(domain: str, pages_dir: Path) -> DocGraph:
 #: domain + pages-dir key → (signature, graph). The signature is the newest
 #: page mtime plus the file count, so an added/edited/removed page invalidates
 #: the entry without reparsing the corpus on every query.
-_GRAPH_CACHE: dict[tuple[str, str], tuple[tuple[int, int], DocGraph]] = {}
+_GRAPH_CACHE_MAX = 32
+_GRAPH_CACHE: OrderedDict[tuple[str, str], tuple[tuple[int, int], DocGraph]] = OrderedDict()
 _GRAPH_CACHE_LOCK = threading.Lock()
 
 
@@ -334,9 +343,13 @@ def load_graph_cached(domain: str, pages_dir: Path) -> DocGraph:
     with _GRAPH_CACHE_LOCK:
         cached = _GRAPH_CACHE.get(key)
         if cached is not None and cached[0] == signature:
+            _GRAPH_CACHE.move_to_end(key)
             return cached[1]
 
     graph = build_graph_from_pages(domain, pages_dir)
     with _GRAPH_CACHE_LOCK:
         _GRAPH_CACHE[key] = (signature, graph)
+        _GRAPH_CACHE.move_to_end(key)
+        while len(_GRAPH_CACHE) > _GRAPH_CACHE_MAX:
+            _GRAPH_CACHE.popitem(last=False)
     return graph

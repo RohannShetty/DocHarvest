@@ -376,3 +376,145 @@ class TestEngineDoesNotSnapshot:
             "the engine must not snapshot; api.capture owns snapshotting "
             f"(found {version_files}, before {before})"
         )
+
+
+class TestEngineWpA3Regressions:
+    def test_created_session_sizes_pool_maxsize_for_workers(self, fixture_server, monkeypatch):
+        created_pools: list[int] = []
+        orig_build = engine._build_pooled_session
+
+        def spy_build(timeout, workers):
+            sess = orig_build(timeout, workers)
+            created_pools.append(
+                sess.adapters["https://"].poolmanager.connection_pool_kw["maxsize"]
+            )
+            return sess
+
+        monkeypatch.setattr(engine, "_build_pooled_session", spy_build)
+        provider = GitBookProvider()
+        monkeypatch.setattr(
+            provider,
+            "discover_urls",
+            lambda base_url, sess: {fixture_server.url("/docs/intro")},
+        )
+        raw = engine.stream_download(
+            fixture_server.url("/docs/intro"),
+            max_pages=1,
+            workers=16,
+            provider=provider,
+        )
+        assert _pages(raw)
+        assert created_pools and all(size == 16 for size in created_pools)
+
+    def test_blocked_page_counted_in_failed_without_extra_get(self, monkeypatch):
+        class BlockedSession:
+            def __init__(self):
+                self.gets: list[str] = []
+
+            def get(self, url, **kwargs):
+                self.gets.append(url)
+
+                class Resp:
+                    status_code = 403
+                    text = "<html><title>Just a moment...</title></html>"
+                    encoding = "utf-8"
+                    apparent_encoding = "utf-8"
+                    headers = {"Content-Type": "text/html"}
+
+                return Resp()
+
+        sess = BlockedSession()
+        provider = GitBookProvider()
+        monkeypatch.setattr(
+            provider,
+            "discover_urls",
+            lambda base_url, s: {"https://blocked.example.com/docs/a"},
+        )
+        events: list[dict] = []
+        raw = engine.stream_download(
+            "https://blocked.example.com/docs/a",
+            max_pages=1,
+            workers=1,
+            session=sess,
+            provider=provider,
+            progress_callback=events.append,
+        )
+        assert _pages(raw) == []
+        assert any(e.get("phase") == "error" for e in events)
+        done_event = next(e for e in events if e.get("phase") == "done")
+        assert done_event["errors"] == 1
+        assert sess.gets.count("https://blocked.example.com/docs/a") == 1
+        assert "anti-bot" in raw.get("error", "").lower()
+
+    def test_revalidated_pages_skip_link_rewriting(self, tmp_path, monkeypatch):
+        from docharvest.output_contract import CapturedPage, write_page_tree
+        from docharvest.paths import library_root
+        from docharvest.providers.generic import GenericProvider
+        from docharvest.revalidate import save_cache
+        from docharvest.storage import domain_to_path_name
+
+        monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path / "lib"))
+        monkeypatch.setenv("DOCHARVEST_CHANGED_ONLY", "1")
+        target = "https://reval.example.com/docs/intro"
+        stored_body = "# Intro\n\nSee [Guide](guide) for details that clear minimum length."
+        root = library_root() / "docs" / domain_to_path_name("reval.example.com")
+        write_page_tree(
+            root,
+            [CapturedPage(url=target, title="Intro", content=stored_body)],
+            crawl_date="2026-01-01T00:00:00Z",
+        )
+        save_cache("reval.example.com", {target: {"etag": '"v1"', "last_modified": None, "content_hash": "x"}})
+
+        class RevalSession:
+            def get(self, url, **kwargs):
+                class Resp:
+                    status_code = 304 if "If-None-Match" in (kwargs.get("headers") or {}) else 404
+                    text = ""
+                    headers = {}
+                    encoding = "utf-8"
+
+                return Resp()
+
+        rewrite_calls: list[str] = []
+        orig_rewrite = engine.rewrite_markdown_links
+
+        def spy_rewrite(text, page_url):
+            rewrite_calls.append(page_url)
+            return orig_rewrite(text, page_url)
+
+        monkeypatch.setattr(engine, "rewrite_markdown_links", spy_rewrite)
+        provider = GenericProvider()
+        monkeypatch.setattr(provider, "discover_urls", lambda b, s: {target})
+        raw = engine.stream_download(
+            target,
+            max_pages=1,
+            workers=1,
+            session=RevalSession(),
+            provider=provider,
+        )
+        assert len(_pages(raw)) == 1
+        assert _pages(raw)[0]["content"] == stored_body
+        assert rewrite_calls == []
+
+    def test_explicit_non_english_seed_url_not_self_filtered(
+        self, fixture_server, session, monkeypatch
+    ):
+        provider = GitBookProvider()
+        monkeypatch.setattr(
+            provider,
+            "discover_urls",
+            lambda base_url, sess: {
+                fixture_server.url("/docs/zh-cn/page"),
+                fixture_server.url("/docs/fr/other"),
+            },
+        )
+        raw = engine.stream_download(
+            fixture_server.url("/docs/zh-cn/page"),
+            max_pages=None,
+            workers=2,
+            session=session,
+            provider=provider,
+        )
+        urls = _urls(raw)
+        assert any("/docs/zh-cn/page" in u for u in urls)
+        assert not any("/docs/fr/other" in u for u in urls)

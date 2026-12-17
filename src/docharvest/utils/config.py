@@ -64,12 +64,14 @@ CAPTURE_DEFAULTS: dict[str, Any] = {
     "min_content_chars": 60,
 }
 
+_INITIAL_OUTPUT_DIR = str(library_root())
+
 # ── Default configuration values ──
 DEFAULTS: dict[str, Any] = {
     "workers": CAPTURE_DEFAULTS["workers"],
     "timeout": CAPTURE_DEFAULTS["timeout"],
     "retry_attempts": 3,
-    "output_dir": str(library_root()),
+    "output_dir": _INITIAL_OUTPUT_DIR,
     "max_pages": 0,
     "prefer_md": True,
     "use_llms_txt": True,
@@ -77,8 +79,24 @@ DEFAULTS: dict[str, Any] = {
     "output_mode": CAPTURE_DEFAULTS["output_mode"],
 }
 
-GLOBAL_CONFIG_PATH = str(global_config_path())
+_INITIAL_GLOBAL_CONFIG_PATH = str(global_config_path())
+GLOBAL_CONFIG_PATH = _INITIAL_GLOBAL_CONFIG_PATH
 PROJECT_CONFIG_PATH = f"./{PROJECT_CONFIG_FILE_NAME}"
+
+
+def _resolve_global_config_path() -> Path:
+    """Resolve global config path dynamically unless GLOBAL_CONFIG_PATH was monkeypatched."""
+    if GLOBAL_CONFIG_PATH != _INITIAL_GLOBAL_CONFIG_PATH:
+        return Path(os.path.expanduser(GLOBAL_CONFIG_PATH))
+    return global_config_path()
+
+
+def _default_values() -> dict[str, Any]:
+    """Return a copy of DEFAULTS with dynamic ``output_dir`` when unpatched."""
+    values = dict(DEFAULTS)
+    if values.get("output_dir") == _INITIAL_OUTPUT_DIR:
+        values["output_dir"] = str(library_root())
+    return values
 
 # Sections whose leaf keys flatten into the option namespace.
 _FLATTEN_SECTIONS = frozenset({"defaults", "download", "output", "capture"})
@@ -111,7 +129,7 @@ class AppConfig:
 def config_search_paths() -> list[tuple[str, Path]]:
     """Return ``(label, path)`` pairs in precedence order (low → high)."""
     return [
-        ("global", Path(os.path.expanduser(GLOBAL_CONFIG_PATH))),
+        ("global", _resolve_global_config_path()),
         ("project", Path(PROJECT_CONFIG_PATH).resolve()),
     ]
 
@@ -179,13 +197,13 @@ def load_full_config(
         project_path: Override the project config location (tests).
         global_path: Override the global config location (tests).
     """
-    cfg = AppConfig(values=dict(DEFAULTS))
+    cfg = AppConfig(values=_default_values())
 
     paths: list[tuple[str, Path]] = []
     paths.append((
         "global",
         Path(os.path.expanduser(str(global_path)))
-        if global_path else Path(os.path.expanduser(GLOBAL_CONFIG_PATH)),
+        if global_path else _resolve_global_config_path(),
     ))
     paths.append((
         "project",
@@ -293,7 +311,7 @@ def load_config() -> dict[str, Any]:
     leaf keys exist in the config files. For presets and typed
     :class:`CaptureOptions`, use :func:`load_full_config`.
     """
-    merged = dict(DEFAULTS)
+    merged = _default_values()
     for _label, path in find_config_files():
         flat, _presets = _flatten(_read_toml(path))
         merged.update(flat)
@@ -348,10 +366,7 @@ def init_default_config(path: str | None = None) -> str:
     pass an explicit path to seed a project file instead. Never overwrites
     an existing file.
     """
-    if path is None:
-        path = os.path.expanduser(GLOBAL_CONFIG_PATH)
-
-    dest = Path(path)
+    dest = _resolve_global_config_path() if path is None else Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     if dest.exists():
@@ -556,7 +571,7 @@ def save_config_values(values: dict[str, Any], *, path: str | Path | None = None
         ValueError: A key contains characters TOML bare keys cannot hold.
         TypeError: A value is a shape the writer does not support.
     """
-    dest = Path(os.path.expanduser(str(path))) if path else Path(os.path.expanduser(GLOBAL_CONFIG_PATH))
+    dest = Path(os.path.expanduser(str(path))) if path else _resolve_global_config_path()
 
     cleaned: dict[str, Any] = {}
     for key, value in values.items():

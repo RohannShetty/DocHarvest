@@ -65,7 +65,8 @@ def test_bridge_detect_discover_urls_error_is_surfaced(monkeypatch):
     assert "boom" in res["error"]
 
 
-def test_bridge_system_info():
+def test_bridge_system_info(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path))
     bridge = ApiBridge()
     info = bridge.get_system_info()
     assert info["version"] == "11.6.1"
@@ -73,6 +74,7 @@ def test_bridge_system_info():
     assert "DocHarvest Engine" in info["engine"]
     assert info["author"] == "Rohan Shetty"
     assert info["platform"] == sys.platform
+    assert Path(info["library_dir"]) == tmp_path.resolve()
     assert Path(info["library_dir"]).exists()
     render_status = bridge.is_render_available()
     assert "available" in render_status
@@ -353,3 +355,111 @@ def test_cancel_capture_never_clears_locks(tmp_path, monkeypatch):
     assert res["success"] is True
     assert bridge._cancel_requested is True
     assert clear_calls == []
+
+
+def test_bridge_search_and_delete_use_storage_base(tmp_path):
+    """search_docs and delete_domain must target SearchIndex(base_dir=storage.base)."""
+    from docharvest.search.index import SearchIndex
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    storage.save_doc(
+        domain="scoped.example.com",
+        content="# Scoped\n\nUniqueSearchTokenXYZ in body.",
+        url="https://scoped.example.com/",
+        title="Scoped",
+        pages=1,
+        provider="generic",
+    )
+    idx = SearchIndex(base_dir=tmp_path)
+    idx.index_domain(
+        "scoped.example.com",
+        "# Scoped\n\nUniqueSearchTokenXYZ in body.",
+        "https://scoped.example.com/",
+    )
+
+    bridge = ApiBridge(storage_manager=storage)
+    hits = bridge.search_docs("UniqueSearchTokenXYZ")
+    assert len(hits) == 1
+    assert hits[0]["domain"] == "scoped.example.com"
+
+    del_res = bridge.delete_domain("scoped.example.com")
+    assert del_res["success"] is True
+    assert bridge.search_docs("UniqueSearchTokenXYZ") == []
+
+
+def test_bridge_list_library_avoids_n_plus_one_list_snapshots(tmp_path, monkeypatch):
+    """list_library must derive snapshots from list_domains() without calling list_snapshots()."""
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    storage.save_doc(
+        domain="nplus1.example.com",
+        content="# Page\n\nBody.",
+        url="https://nplus1.example.com/",
+        title="NPlus1",
+        pages=1,
+        provider="generic",
+    )
+    bridge = ApiBridge(storage_manager=storage)
+    monkeypatch.setattr(
+        bridge,
+        "list_snapshots",
+        lambda _domain: (_ for _ in ()).throw(AssertionError("N+1 list_snapshots call")),
+    )
+
+    entries = bridge.list_library()
+    assert len(entries) == 1
+    assert entries[0]["snapshots"] == ["v1.0.0"]
+
+
+def test_bridge_get_library_doc_reads_frontmatter_title(tmp_path):
+    """get_library_doc must prefer YAML frontmatter title over filename stem."""
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    domain = "fm.example.com"
+    storage.save_doc(
+        domain=domain,
+        content="# Book",
+        url=f"https://{domain}/",
+        title="Book",
+        pages=1,
+        provider="generic",
+    )
+    pages_dir = storage.domain_dir(domain) / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    (pages_dir / "auth-guide.md").write_text(
+        '---\nsource_url: "https://fm.example.com/auth"\ntitle: "Authentication Guide"\n---\n\nNo H1 heading here.\n',
+        encoding="utf-8",
+    )
+
+    bridge = ApiBridge(storage_manager=storage)
+    doc = bridge.get_library_doc(domain)
+    assert doc["success"] is True
+    assert len(doc["pages"]) == 1
+    assert doc["pages"][0]["title"] == "Authentication Guide"
+
+
+def test_bridge_export_doc_rejects_traversal_and_system_dirs(tmp_path):
+    """export_doc must reject traversal segments and protected OS directories."""
+    import os
+    from docharvest.storage import StorageManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    storage.save_doc(
+        domain="docs.example.com",
+        content="# Example\n\nBody",
+        url="https://docs.example.com/",
+        title="Example",
+        pages=1,
+        provider="generic",
+    )
+    bridge = ApiBridge(storage_manager=storage)
+
+    traversal = bridge.export_doc("docs.example.com", "md", custom_path="../../escape")
+    assert traversal["success"] is False
+
+    sys_dir = "C:\\Windows\\System32" if os.name == "nt" else "/etc"
+    protected = bridge.export_doc("docs.example.com", "md", custom_path=sys_dir)
+    assert protected["success"] is False

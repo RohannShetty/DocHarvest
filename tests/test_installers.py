@@ -75,3 +75,53 @@ def test_deeplink_is_encoded_and_contains_no_environment_secret() -> None:
 def test_unknown_clients_fail_closed() -> None:
     with pytest.raises(ValueError, match="Unsupported MCP client"):
         get_client("not-a-real-client")
+
+
+def test_yaml_merges_under_existing_block_without_duplicate_top_key() -> None:
+    existing = (
+        "GOOSE_MODEL: gpt-4o\n"
+        "extensions:\n"
+        "  developer:\n"
+        "    enabled: true\n"
+        "    type: builtin\n"
+        "GOOSE_PROVIDER: openai\n"
+    )
+    rendered = render_config(get_client("goose"), ServerSpec(), existing)
+    assert rendered.count("extensions:") == 1
+    assert "developer:" in rendered
+    assert "  docharvest:" in rendered
+    assert "GOOSE_PROVIDER: openai" in rendered
+    assert rendered.index("  docharvest:") < rendered.index("GOOSE_PROVIDER: openai")
+
+    replaced = render_config(get_client("goose"), ServerSpec(args=("mcp", "--profile", "minimal")), rendered, force=True)
+    assert replaced.count("extensions:") == 1
+    assert replaced.count("  docharvest:") == 1
+    assert '"minimal"' in replaced
+    assert "GOOSE_PROVIDER: openai" in replaced
+
+
+def test_yaml_merges_continue_mcp_servers_and_empty_mapping() -> None:
+    existing = "models:\n  - title: local\nmcpServers: {}\n"
+    rendered = render_config(get_client("continue"), ServerSpec(), existing)
+    assert rendered.count("mcpServers:") == 1
+    assert "mcpServers: {}" not in rendered
+    assert "  docharvest:" in rendered
+
+
+def test_jsonc_strip_preserves_urls_and_comment_like_strings() -> None:
+    existing = """{
+  // Top-level comment
+  "mcp": {
+    "other": {
+      "type": "remote",
+      "url": "https://docs.example.com//v1/mcp",
+      "note": "keep // inline and /* block */ and , }",
+    },
+  }, /* trailing block comment */
+}
+"""
+    rendered = render_config(get_client("kilo-code"), ServerSpec(), existing)
+    data = json.loads(rendered)
+    assert data["mcp"]["other"]["url"] == "https://docs.example.com//v1/mcp"
+    assert data["mcp"]["other"]["note"] == "keep // inline and /* block */ and , }"
+    assert data["mcp"]["docharvest"] == {"type": "local", "command": ["docharvest", "mcp"]}

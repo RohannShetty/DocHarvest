@@ -60,7 +60,7 @@ def test_emit_to_js_enqueues_instead_of_calling_evaluate_js_directly() -> None:
     bridge.set_window(win)
     try:
         # Direct call: should enqueue, not call evaluate_js yet.
-        bridge._emit_to_js("cb", {"x": 1})
+        bridge._emit_to_js("onCaptureProgress", {"x": 1})
         # The stub records only evaluate_js calls; the queue is not drained
         # synchronously, but the drain thread polls every 100ms. Give it a
         # moment to drain.
@@ -72,8 +72,8 @@ def test_emit_to_js_enqueues_instead_of_calling_evaluate_js_directly() -> None:
         assert len(win.calls) == 1, (
             f"Expected exactly 1 evaluate_js call after 1s; got {len(win.calls)}"
         )
-        # The call should reference the cb function and the x=1 payload.
-        assert "cb" in win.calls[0]
+        # The call should reference the allowlisted function and the x=1 payload.
+        assert "onCaptureProgress" in win.calls[0]
         assert "x" in win.calls[0]
     finally:
         bridge.cleanup()
@@ -88,7 +88,7 @@ def test_burst_of_50_emits_all_reach_window() -> None:
     try:
         def worker() -> None:
             for i in range(50):
-                bridge._emit_to_js("burst", {"i": i})
+                bridge._emit_to_js("onCaptureProgress", {"i": i})
 
         t = threading.Thread(target=worker, daemon=True)
         t.start()
@@ -128,6 +128,29 @@ def test_emit_to_js_safe_with_no_window() -> None:
     from docharvest.gui.bridge import ApiBridge
     bridge = ApiBridge()  # no window
     # Should not raise.
-    bridge._emit_to_js("noop", {"x": 1})
+    bridge._emit_to_js("onCaptureProgress", {"x": 1})
     # And no drain thread is started yet (no window).
     assert bridge._emit_drain_thread is None or not bridge._emit_drain_thread.is_alive()
+
+
+def test_drain_emit_queue_drops_disallowed_callback_names() -> None:
+    """Only allowlisted callbacks (onCaptureProgress/onCaptureDone) reach evaluate_js."""
+    from docharvest.gui.bridge import ApiBridge
+
+    win = _StubWindow()
+    bridge = ApiBridge()
+    bridge.set_window(win)
+    try:
+        bridge._emit_to_js("alert(1)//", {"bad": True})
+        bridge._emit_to_js("arbitraryCallback", {"bad": True})
+        bridge._emit_to_js("onCaptureDone", {"ok": True})
+        deadline = time.time() + 1.5
+        while time.time() < deadline and len(win.calls) == 0:
+            time.sleep(0.05)
+        time.sleep(0.15)
+        assert len(win.calls) == 1
+        assert "onCaptureDone" in win.calls[0]
+        assert "alert" not in win.calls[0]
+        assert "arbitraryCallback" not in win.calls[0]
+    finally:
+        bridge.cleanup()

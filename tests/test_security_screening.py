@@ -201,3 +201,16 @@ def test_tilde_fenced_code_is_ignored_for_injection():
     assert any(
         f.cls == "injection" for f in scan_text("https://docs.example.com/visible", visible)
     )
+
+
+def test_hidden_chars_reports_all_matches_with_line_column():
+    text = "# Header\n\nok \u200b and \u202e hidden\n"
+    findings = [
+        f for f in scan_text("https://docs.example.com/hidden", text)
+        if f.kind == "hidden_characters"
+    ]
+    assert len(findings) == 2
+    assert findings[0].line == 3
+    assert "at column 4" in findings[0].snippet
+    assert findings[1].line == 3
+    assert "at column 10" in findings[1].snippet

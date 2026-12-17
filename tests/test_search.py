@@ -732,3 +732,19 @@ def test_remove_domain_scoped(tmp_path):
 
     assert si.search("narwhalspottedbeta"), "domain B must survive removing A"
     assert not si.search("wombatparadealpha"), "domain A must be gone"
+
+
+def test_connection_sets_wal_normal_and_busy_timeout(tmp_path):
+    from docharvest.search.index import _get_connection
+
+    conn = _get_connection(tmp_path)
+    try:
+        journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        synchronous = conn.execute("PRAGMA synchronous").fetchone()[0]
+        busy_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    finally:
+        conn.close()
+
+    assert str(journal_mode).lower() == "wal"
+    assert synchronous == 1  # NORMAL
+    assert busy_timeout == 5000

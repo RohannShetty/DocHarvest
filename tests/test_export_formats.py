@@ -124,3 +124,18 @@ def test_bridge_export_doc_all_formats(tmp_path: Path, monkeypatch):
     assert record1["metadata"]["domain"] == domain
     assert "id" in record1
     assert "text" in record1
+
+
+def test_export_to_pdf_header_handles_unicode_title_without_ttf(tmp_path: Path, monkeypatch):
+    """Multi-page PDF with Unicode title must not crash in DocPDF.header() when TTFs are absent."""
+    from docharvest.utils import export as export_mod
+
+    monkeypatch.setattr(export_mod, "_register_unicode_fonts", lambda pdf: ("helvetica", "courier", False))
+
+    md_file = tmp_path / "café_docs.md"
+    body = "# Café Docs\n\n" + "\n\n".join(f"Paragraph {i} — café naïve." for i in range(120))
+    md_file.write_text(body, encoding="utf-8")
+
+    result_path = export_to_pdf(md_file, tmp_path / "out.pdf")
+    assert Path(result_path).suffix == ".pdf"
+    assert Path(result_path).read_bytes().startswith(b"%PDF-")

@@ -198,3 +198,53 @@ class TestLegacyCompat:
         existing = write_toml(tmp_path / "found.toml", "")
         files = find_config_files()  # real FS: may or may not have configs
         assert all(Path(p).is_file() for _label, p in files)
+
+
+class TestDynamicConfigAndRetryHardening:
+    def test_dynamic_docharvest_home_updates_paths_when_unpatched(self, tmp_path, monkeypatch):
+        from docharvest.utils import config as config_module
+
+        custom_home = tmp_path / "dynamic-home"
+        monkeypatch.setenv("DOCHARVEST_HOME", str(custom_home))
+
+        paths = dict(config_module.config_search_paths())
+        assert paths["global"] == custom_home / "config.toml"
+
+        cfg = config_module.load_full_config(project_path=tmp_path / "absent.toml")
+        assert cfg.values["output_dir"] == str(custom_home)
+
+        created = Path(config_module.init_default_config())
+        assert created == (custom_home / "config.toml").resolve()
+        assert created.is_file()
+
+        saved = Path(config_module.save_config_values({"workers": 11}))
+        assert saved == (custom_home / "config.toml").resolve()
+        reloaded = config_module.load_full_config(project_path=tmp_path / "absent.toml")
+        assert reloaded.values["workers"] == 11
+
+    def test_monkeypatched_global_config_path_overrides_dynamic_home(self, tmp_path, monkeypatch):
+        from docharvest.utils import config as config_module
+
+        monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path / "dynamic-home"))
+        patched_global = tmp_path / "override" / "global.toml"
+        monkeypatch.setattr(config_module, "GLOBAL_CONFIG_PATH", str(patched_global))
+
+        paths = dict(config_module.config_search_paths())
+        assert paths["global"] == patched_global
+
+    def test_create_session_skips_config_when_retries_explicit_and_handles_errors(self, monkeypatch):
+        from docharvest.utils import config as config_module
+        from docharvest.utils.retry import DEFAULT_RETRIES, create_session
+
+        def boom():
+            raise RuntimeError("config read failed")
+
+        monkeypatch.setattr(config_module, "load_full_config", boom)
+
+        # Explicit retries must not call load_full_config() at all
+        session_explicit = create_session(retries=4)
+        assert session_explicit.get_adapter("https://example.com").max_retries.total == 4
+
+        # retries=None handles config errors gracefully by falling back to DEFAULT_RETRIES
+        session_fallback = create_session()
+        assert session_fallback.get_adapter("https://example.com").max_retries.total == DEFAULT_RETRIES

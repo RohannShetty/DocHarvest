@@ -143,3 +143,37 @@ def test_cache_removed_on_domain_delete_and_rename(tmp_path, monkeypatch):
 
     assert sm.delete_domain("new.example.com") is True
     assert not cache_path("new.example.com").exists()
+
+
+def test_conditional_session_pops_consumed_responses_and_is_thread_safe(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from docharvest.revalidate import ConditionalSession
+
+    monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path / "library"))
+    urls = [f"https://docs.example.com/page-{i}" for i in range(20)]
+
+    class FakeHttp:
+        def get(self, url, **kwargs):
+            class Resp:
+                status_code = 200
+                text = f"Body for {url}"
+                headers = {"ETag": f'"{url}"'}
+
+            return Resp()
+
+    cs = ConditionalSession(FakeHttp(), {}, urls, domain="docs.example.com")
+
+    def worker(u: str):
+        r1 = cs.get(u)
+        assert cs.revalidated_markdown(u) is None
+        r2 = cs.get(u, timeout=20)
+        assert r1 is r2
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(worker, urls))
+
+    # Non-recorded URL must never be retained either.
+    cs.get("https://docs.example.com/sitemap.xml")
+
+    assert cs.fetched == len(urls)
+    assert cs._responses == {}

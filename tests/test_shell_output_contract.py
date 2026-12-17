@@ -137,6 +137,41 @@ class TestWritePageTree:
         names = sorted(p.name for p in written)
         assert names == ["a-2.md", "a.md"]
 
+    def test_collision_disambiguation_matches_book_toc_and_manifest(self, tmp_path):
+        pages = [
+            CapturedPage(url="https://x.com/a.html", title="A HTML", content="first"),
+            CapturedPage(url="https://x.com/a.md", title="A MD", content="second"),
+        ]
+        outcome = publish(
+            pages,
+            domain="x.com",
+            source_url="https://x.com/",
+            provider="generic",
+            output_mode="local",
+            local_dir=tmp_path / "out",
+            crawl_date="2026-08-22T00:00:00Z",
+        )
+        book = outcome.book_file.read_text(encoding="utf-8")
+        manifest = outcome.manifest_file.read_text(encoding="utf-8")
+        assert "[A HTML](pages/a.md)" in book
+        assert "[A MD](pages/a-2.md)" in book
+        assert "[A HTML](pages/a.md): https://x.com/a.html" in manifest
+        assert "[A MD](pages/a-2.md): https://x.com/a.md" in manifest
+
+    def test_prunes_stale_markdown_files_in_pages_dir(self, tmp_path):
+        stale = tmp_path / "pages" / "old" / "removed.md"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("# Old\n\nstale", encoding="utf-8")
+        keep_non_md = tmp_path / "pages" / "notes.txt"
+        keep_non_md.write_text("unrelated", encoding="utf-8")
+
+        pages = [CapturedPage(url="https://x.com/new", title="New", content="fresh")]
+        written, _ = write_page_tree(tmp_path, pages, crawl_date="D")
+        assert [p.name for p in written] == ["new.md"]
+        assert not stale.exists()
+        assert not stale.parent.exists()
+        assert keep_non_md.exists()
+
     def test_duplicate_urls_deduped(self, tmp_path):
         pages = [
             CapturedPage(url="https://x.com/dup", title="1", content="one"),

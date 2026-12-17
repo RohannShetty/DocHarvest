@@ -131,7 +131,11 @@ _SHIM_SCRIPT = """<script>
       evt.onmessage = function(e) {
         try {
           var payload = JSON.parse(e.data);
-          if (payload && payload.func && typeof window[payload.func] === 'function') {
+          if (
+            payload &&
+            (payload.func === 'onCaptureProgress' || payload.func === 'onCaptureDone') &&
+            typeof window[payload.func] === 'function'
+          ) {
             window[payload.func](payload.data);
           }
         } catch (err) {
@@ -369,7 +373,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-DocHarvest-Token")
 
     def do_OPTIONS(self) -> None:
         if not self._request_allowed():
@@ -379,7 +383,19 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_HEAD(self) -> None:
-        self.do_GET()
+        if not self._request_allowed():
+            return
+        clean_path = urllib.parse.urlparse(self.path).path
+        if clean_path == "/api/events":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self._send_cors()
+            self.end_headers()
+            return
+        self._serve_static(clean_path, send_body=False)
 
     def do_GET(self) -> None:
         if not self._request_allowed():
@@ -423,7 +439,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         finally:
             self.server.remove_sse_client(client_q)
 
-    def _serve_static(self, req_path: str) -> None:
+    def _serve_static(self, req_path: str, *, send_body: bool = True) -> None:
         web_dir = self.server.web_dir
         clean = req_path.lstrip("/")
 
@@ -445,7 +461,8 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self._send_cors()
                 self.end_headers()
-                self.wfile.write(data)
+                if send_body:
+                    self.wfile.write(data)
                 return
             except Exception as exc:
                 self.send_error(500, str(exc))
@@ -469,7 +486,8 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(raw_bytes)))
                 self._send_cors()
                 self.end_headers()
-                self.wfile.write(raw_bytes)
+                if send_body:
+                    self.wfile.write(raw_bytes)
                 return
             except Exception as exc:
                 self.send_error(500, str(exc))
@@ -489,7 +507,8 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self._send_cors()
             self.end_headers()
-            self.wfile.write(data)
+            if send_body:
+                self.wfile.write(data)
             return
 
         self.send_error(404, "Not found")

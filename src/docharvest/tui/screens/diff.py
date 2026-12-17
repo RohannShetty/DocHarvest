@@ -199,6 +199,8 @@ class DiffSurface(VerticalScroll):
             return
         change: PageChange = self._report.changes[index]
         old_text = change.old_excerpt or "— no prior content —"
-        new_text = change.new_excerpt or "— removed —" if change.status != "added" else "— new page —"
+        new_text = change.new_excerpt or (
+            "— removed —" if change.status != "added" else "— new page —"
+        )
         self.query_one("#old-excerpt", Static).update(esc(old_text))
         self.query_one("#new-excerpt", Static).update(esc(new_text))

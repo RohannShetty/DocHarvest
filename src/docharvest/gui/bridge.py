@@ -2,33 +2,33 @@
 
 from __future__ import annotations
 
-import difflib
 import json
 import os
-import re
+import queue
 import shutil
 import subprocess
 import sys
-import queue
 import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import requests
 
 from .. import __version__
-from ..identity import canonical_domain
 from ..api import (
     CaptureOptions,
     ProgressEvent,
     capture,
     detect_site_versions,
 )
+from ..identity import canonical_domain
+from ..io_utils import frontmatter_value, parse_frontmatter
 from ..providers import detect_provider
 from ..search.index import SearchIndex
 from ..storage import StorageManager, domain_to_path_name
+
+_ALLOWED_JS_CALLBACKS = frozenset({"onCaptureProgress", "onCaptureDone"})
 
 
 
@@ -95,6 +95,8 @@ class ApiBridge:
             except queue.Empty:
                 continue
             if self._window is None:
+                continue
+            if func_name not in _ALLOWED_JS_CALLBACKS:
                 continue
             payload = json.dumps(data)
             js_code = f"if (window.{func_name}) {{ window.{func_name}({payload}); }}"
@@ -436,11 +438,7 @@ class ApiBridge:
             for meta in self._storage.list_domains():
                 domain = meta.get("domain", "")
                 versions = meta.get("versions") or []
-                try:
-                    snapshots = self.list_snapshots(domain)
-                    snapshot_versions = [s.get("version_id", "?") for s in snapshots]
-                except Exception:
-                    snapshot_versions = []
+                snapshot_versions = [v.get("version", "?") for v in reversed(versions)]
                 entries.append(
                     {
                         "domain": domain,
@@ -482,11 +480,16 @@ class ApiBridge:
                     title = md_file.stem
                     try:
                         with open(md_file, "rb") as fh:
-                            head = fh.read(512).decode("utf-8", errors="replace")
-                        for l in head.splitlines()[:10]:
-                            if l.startswith("# "):
-                                title = l[2:].strip()
-                                break
+                            head = fh.read(4096).decode("utf-8", errors="replace")
+                        fm, body = parse_frontmatter(head)
+                        fm_title = frontmatter_value(fm, "title")
+                        if fm_title:
+                            title = fm_title
+                        else:
+                            for line in body.splitlines()[:10]:
+                                if line.startswith("# "):
+                                    title = line[2:].strip()
+                                    break
                     except Exception:
                         pass
                     pages_list.append(
@@ -609,7 +612,7 @@ class ApiBridge:
         try:
             res = self._storage.delete_domain(domain)
             try:
-                SearchIndex().delete_domain(domain)
+                SearchIndex(base_dir=self._storage.base).delete_domain(domain)
             except Exception:
                 pass
             return {"success": res}
@@ -631,7 +634,7 @@ class ApiBridge:
                 return {"success": False, "error": f"Could not rename '{old_domain}' to '{new_domain}'. Destination may already exist."}
 
             try:
-                SearchIndex().rename_domain(old_domain, new_domain)
+                SearchIndex(base_dir=self._storage.base).rename_domain(old_domain, new_domain)
             except Exception:
                 pass
             return {"success": True, "domain": new_domain}
@@ -725,7 +728,7 @@ class ApiBridge:
         if not query:
             return []
         try:
-            hits = SearchIndex().search(
+            hits = SearchIndex(base_dir=self._storage.base).search(
                 query,
                 domain=domain if domain and domain != "all" else None,
             )
@@ -876,6 +879,79 @@ class ApiBridge:
 
     # ── Export Studio ────────────────────────────────────────────────────
 
+    @staticmethod
+    def _validate_export_dir(custom_path: str) -> Path | None:
+        """Confine user-supplied export destinations away from traversal and OS dirs."""
+        raw = str(custom_path or "").strip()
+        if not raw or "\x00" in raw:
+            return None
+        if ".." in raw.replace("\\", "/").split("/"):
+            return None
+        try:
+            resolved = Path(raw).expanduser().resolve()
+        except (OSError, ValueError):
+            return None
+        if resolved == Path(resolved.anchor):
+            return None
+
+        protected: list[Path] = []
+        if os.name == "nt":
+            for env_key in (
+                "SystemRoot",
+                "WINDIR",
+                "ProgramFiles",
+                "ProgramFiles(x86)",
+                "ProgramW6432",
+                "ProgramData",
+            ):
+                val = os.environ.get(env_key)
+                if val:
+                    protected.append(Path(val))
+            protected.extend(
+                [
+                    Path("C:/Windows"),
+                    Path("C:/Program Files"),
+                    Path("C:/Program Files (x86)"),
+                    Path("C:/ProgramData"),
+                ]
+            )
+        else:
+            protected.extend(
+                Path(p)
+                for p in (
+                    "/bin",
+                    "/sbin",
+                    "/usr",
+                    "/etc",
+                    "/lib",
+                    "/lib64",
+                    "/boot",
+                    "/dev",
+                    "/proc",
+                    "/sys",
+                    "/root",
+                    "/run",
+                    "/System",
+                    "/Library",
+                    "/Applications",
+                    "/private/etc",
+                    "/var/run",
+                    "/var/log",
+                    "/var/db",
+                )
+            )
+
+        for sys_dir in protected:
+            candidates = [sys_dir]
+            try:
+                candidates.append(sys_dir.resolve())
+            except OSError:
+                pass
+            for candidate in candidates:
+                if resolved == candidate or resolved.is_relative_to(candidate):
+                    return None
+        return resolved
+
     def export_doc(
         self, domain: str, format_type: str, custom_path: str | None = None
     ) -> dict[str, Any]:
@@ -902,7 +978,12 @@ class ApiBridge:
 
             # Output base determination
             if custom_path:
-                out_base = Path(custom_path)
+                out_base = self._validate_export_dir(custom_path)
+                if out_base is None:
+                    return {
+                        "success": False,
+                        "error": "Export path is invalid or points to a protected system directory",
+                    }
             else:
                 cwd_str = str(Path.cwd()).lower()
                 if "system32" in cwd_str or "syswow64" in cwd_str or "windows" in cwd_str:

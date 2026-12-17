@@ -316,3 +316,33 @@ class TestSplitterEdgeCases:
             file_content = Path(filename).read_text(encoding="utf-8")
             if "print" in file_content:
                 assert file_content.count("```") <= 2  # opening and closing
+
+    def test_split_markdown_defaults_output_dir_when_none(self, tmp_path):
+        input_path = tmp_path / "sample.md"
+        input_path.write_text("# One\n\nBody.", encoding="utf-8")
+        results = split_markdown(str(input_path))
+        assert len(results) == 1
+        assert "sample_chunks" in results[0][0]
+        assert os.path.exists(results[0][0])
+
+    def test_split_markdown_returns_utf8_byte_length(self, tmp_path):
+        content = "# 日本語\n\nこれは日本語のテストです。\n"
+        input_path = tmp_path / "utf8.md"
+        input_path.write_text(content, encoding="utf-8")
+        results = split_markdown(str(input_path), str(tmp_path / "out"))
+        assert results[0][1] == len(content.encode("utf-8"))
+        assert results[0][1] > len(content)
+
+    def test_extract_topic_context_handles_tilde_fences_on_truncation(self):
+        from docharvest.splitter import extract_topic_context
+
+        markdown = (
+            "# Long Topic\n\n"
+            "## Details\n"
+            "Short intro paragraph before fenced block.\n\n"
+            "~~~python\n"
+            + ("# comment line\n" * 30)
+            + "~~~\n"
+        )
+        result = extract_topic_context(markdown, topic="Details", max_tokens=40)
+        assert result.count("~~~") % 2 == 0

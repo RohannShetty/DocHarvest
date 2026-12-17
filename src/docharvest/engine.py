@@ -76,10 +76,87 @@ def _is_excluded(path: str, patterns: tuple[str, ...]) -> bool:
     return any(pat in path for pat in patterns)
 
 
-def _segment_is_lang(u: str) -> bool:
-    """True if any path segment of *u* is a language code."""
+def _segment_is_lang(u: str, exempt_langs: frozenset[str] = frozenset()) -> bool:
+    """True if any non-exempt path segment of *u* is a language code."""
     segments = [s.replace("_", "-").lower() for s in urlparse(u).path.split("/") if s]
-    return any(seg in _LANG_CODES for seg in segments)
+    return any(seg in _LANG_CODES and seg not in exempt_langs for seg in segments)
+
+
+class _ThreadLocalSession:
+    """Per-thread ``requests.Session`` proxy so workers never share one Session."""
+
+    def __init__(self, factory):
+        self._factory = factory
+        self._local = threading.local()
+        self._sessions: list[requests.Session] = []
+        self._lock = threading.Lock()
+        self._current()
+
+    def _current(self) -> requests.Session:
+        sess = getattr(self._local, "session", None)
+        if sess is None:
+            sess = self._factory()
+            self._local.session = sess
+            with self._lock:
+                self._sessions.append(sess)
+        return sess
+
+    def get(self, *args, **kwargs):
+        return self._current().get(*args, **kwargs)
+
+    def __getattr__(self, name: str):
+        return getattr(self._current(), name)
+
+    def close_all(self) -> None:
+        with self._lock:
+            sessions = list(self._sessions)
+            self._sessions.clear()
+        for sess in sessions:
+            try:
+                sess.close()
+            except Exception:
+                pass
+
+
+class _SingleCallSession:
+    """Forwards to *session* while capturing the last response for *target_url*."""
+
+    def __init__(self, session, target_url: str):
+        self._session = session
+        self._target_url = target_url
+        self.last_response = None
+
+    def get(self, url: str, **kwargs):
+        resp = self._session.get(url, **kwargs)
+        if url == self._target_url:
+            self.last_response = resp
+        return resp
+
+    def __getattr__(self, name: str):
+        return getattr(self._session, name)
+
+
+def _build_pooled_session(timeout: float, workers: int) -> requests.Session:
+    """Create a session whose HTTP/HTTPS pools can serve *workers* threads."""
+    sess = create_session(timeout=timeout)
+    pool_size = max(10, workers)
+    adapters = getattr(sess, "adapters", None)
+    if isinstance(adapters, dict):
+        from docharvest.utils.retry import TimeoutHTTPAdapter
+
+        for prefix in ("https://", "http://"):
+            existing = adapters.get(prefix)
+            if isinstance(existing, TimeoutHTTPAdapter):
+                sess.mount(
+                    prefix,
+                    TimeoutHTTPAdapter(
+                        timeout=existing.timeout,
+                        max_retries=existing.max_retries,
+                        pool_connections=pool_size,
+                        pool_maxsize=pool_size,
+                    ),
+                )
+    return sess
 
 
 _MD_LINK_RE = re.compile(r"\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+\"[^\"]*\")?\s*\)")
@@ -296,8 +373,48 @@ def stream_download(
     Returns:
         Combined markdown content of all downloaded pages.
     """
+    owned_session: _ThreadLocalSession | None = None
     if session is None:
-        session = create_session(timeout=timeout)
+        owned_session = _ThreadLocalSession(
+            lambda: _build_pooled_session(timeout, workers)
+        )
+        session = owned_session
+
+    try:
+        return _stream_download_with_session(
+            url=url,
+            max_pages=max_pages,
+            workers=workers,
+            session=session,
+            provider=provider,
+            progress_callback=progress_callback,
+            path_scope=path_scope,
+            exclude_paths=exclude_paths,
+            timeout=timeout,
+            cancel_check=cancel_check,
+            render=render,
+            min_content_chars=min_content_chars,
+        )
+    finally:
+        if owned_session is not None:
+            owned_session.close_all()
+
+
+def _stream_download_with_session(
+    *,
+    url: str,
+    max_pages: int | None,
+    workers: int,
+    session,
+    provider: Optional[Provider],
+    progress_callback: Optional[callable],
+    path_scope: str | tuple[str, ...] | list[str] | None,
+    exclude_paths: str | tuple[str, ...] | list[str] | None,
+    timeout: float,
+    cancel_check: Optional[callable],
+    render: bool,
+    min_content_chars: int,
+) -> dict:
 
     domain = canonical_domain(url)
 
@@ -370,6 +487,12 @@ def stream_download(
             if len(parts) > 1 and (parts[-1].endswith((".html", ".htm", ".md")) or len(parts) >= 2):
                 implicit_scope = "/" + "/".join(parts[:-1])
 
+    seed_lang_segments = frozenset(
+        seg
+        for seg in (s.replace("_", "-").lower() for s in urlparse(url).path.split("/") if s)
+        if seg in _LANG_CODES
+    )
+
     def _is_english_url(u: str) -> bool:
         """True if *u* is inside scope, not excluded, and not a translation."""
         p = urlparse(u).path.rstrip("/")
@@ -379,9 +502,7 @@ def stream_download(
             return False
         if _is_excluded(p, exclude_patterns):
             return False
-        # A language-code segment at ANY depth marks a translation page.
-        segments = [s.lower() for s in p.split("/") if s]
-        return not any(seg in _LANG_CODES for seg in segments)
+        return not _segment_is_lang(u, exempt_langs=seed_lang_segments)
 
     if discovered_urls:
         filtered = {u for u in discovered_urls if _is_english_url(u)}
@@ -432,7 +553,10 @@ def stream_download(
         )
         # Language filter applies to BFS output too.
         if crawl_urls:
-            bfs_filtered = [u for u in crawl_urls if not _segment_is_lang(u)]
+            bfs_filtered = [
+                u for u in crawl_urls
+                if not _segment_is_lang(u, exempt_langs=seed_lang_segments)
+            ]
             if len(bfs_filtered) != len(crawl_urls):
                 logger.info(
                     "Language filter removed %d BFS URL(s)",
@@ -450,6 +574,9 @@ def stream_download(
     # ── Download ─────────────────────────────────────────────────
     lock = threading.Lock()
     url_content: dict[str, str] = {}
+    revalidated_urls: set[str] = set()
+    root_norm = normalize_url(url)
+    root_error: str | None = None
 
     # SPIKE 026: opt-in conditional revalidation. Off by default; when on,
     # page GETs carry validators and a 304 reuses the cached HTML body.
@@ -480,9 +607,10 @@ def stream_download(
 
     def download_one(url_to_fetch: str) -> tuple[Optional[str], str, Optional[str]]:
         """Download a single URL, return (content, url, error)."""
-        nonlocal pages_downloaded, pages_errored, total_size_kb
+        nonlocal pages_downloaded, pages_errored, total_size_kb, root_error
         if cancel_check and cancel_check():
             return None, url_to_fetch, "Cancelled"
+        call_session = _SingleCallSession(session, url_to_fetch)
         try:
             content = ""
             render_error: str | None = None
@@ -491,7 +619,7 @@ def stream_download(
                 # Warm the conditional GET once. A 304 resolves to the stored
                 # page Markdown, which is returned as-is (already link-rewritten
                 # and frontmatter-free), skipping provider extraction.
-                session.get(url_to_fetch)
+                call_session.get(url_to_fetch)
                 cached_markdown = session.revalidated_markdown(url_to_fetch)
 
             if cached_markdown is not None:
@@ -510,9 +638,9 @@ def stream_download(
                     # fallback is not a capture error.
                     render_error = str(exc)
                     logger.warning("Render failed for %s: %s; falling back to provider extract", url_to_fetch, exc)
-                    content = provider.extract_content(url_to_fetch, session)
+                    content = provider.extract_content(url_to_fetch, call_session)
             else:
-                content = provider.extract_content(url_to_fetch, session)
+                content = provider.extract_content(url_to_fetch, call_session)
 
             if cancel_check and cancel_check():
                 return None, url_to_fetch, "Cancelled"
@@ -520,30 +648,37 @@ def stream_download(
                 # Both render and the HTTP fallback failed to produce usable
                 # content: surface ONE error, preferring the render reason.
                 if render_error:
-                    if progress_callback:
-                        progress_callback({
-                            "phase": "error",
-                            "url": url_to_fetch,
-                            "error": f"Render failed: {render_error}",
-                        })
-                    return None, url_to_fetch, f"Render failed: {render_error}"
-                # Diagnostic check for thin content
-                err_detail = "Content too short"
-                try:
-                    r = session.get(url_to_fetch, timeout=10)
-                    h = decode_response(r)
-                    if looks_like_challenge_or_blocked(h, r.status_code):
-                        err_detail = "Anti-bot challenge / blocked"
-                    elif looks_like_spa_shell(h):
-                        err_detail = "Client-rendered SPA shell (try --render)"
-                except Exception:
-                    pass
+                    err_detail = f"Render failed: {render_error}"
+                else:
+                    err_detail = "Content too short"
+                    resp = call_session.last_response
+                    if resp is not None:
+                        try:
+                            h = decode_response(resp)
+                            if looks_like_challenge_or_blocked(h, resp.status_code):
+                                err_detail = "Anti-bot challenge / blocked"
+                            elif looks_like_spa_shell(h):
+                                err_detail = "Client-rendered SPA shell (try --render)"
+                        except Exception:
+                            pass
+                with lock:
+                    pages_errored += 1
+                    if normalize_url(url_to_fetch) == root_norm and root_error is None:
+                        root_error = err_detail
+                if progress_callback:
+                    progress_callback({
+                        "phase": "error",
+                        "url": url_to_fetch,
+                        "error": err_detail,
+                    })
                 return None, url_to_fetch, err_detail
 
             with lock:
                 pages_downloaded += 1
                 size_kb = len(content.encode("utf-8")) / 1024
                 total_size_kb += size_kb
+                if cached_markdown is not None:
+                    revalidated_urls.add(url_to_fetch)
 
             title = provider.extract_title(content, url_to_fetch)
 
@@ -621,7 +756,11 @@ def stream_download(
 
     page_dicts: list[dict] = []
     for u, raw_content in ordered_pages:
-        rewritten = rewrite_markdown_links(raw_content, u)
+        rewritten = (
+            raw_content
+            if u in revalidated_urls
+            else rewrite_markdown_links(raw_content, u)
+        )
         page_dicts.append(
             {
                 "url": u,
@@ -631,17 +770,19 @@ def stream_download(
         )
 
     if not page_dicts or not any(p["content"].strip() for p in page_dicts):
-        # Diagnostic detection for empty crawl
-        err_msg = "No content downloaded"
-        try:
-            root_resp = session.get(url, timeout=10)
-            root_html = decode_response(root_resp)
-            if looks_like_challenge_or_blocked(root_html, root_resp.status_code):
-                err_msg = "Anti-bot challenge detected (Cloudflare/DataDome blocked static requests)"
-            elif looks_like_spa_shell(root_html):
-                err_msg = "Client-rendered SPA detected (no readable content in static HTML — try --render)"
-        except Exception:
-            pass
+        # Diagnostic detection for empty crawl (reuse root_error when already
+        # observed on the seed URL so we don't fire a duplicate GET).
+        err_msg = root_error or "No content downloaded"
+        if root_error is None:
+            try:
+                root_resp = session.get(url, timeout=10)
+                root_html = decode_response(root_resp)
+                if looks_like_challenge_or_blocked(root_html, root_resp.status_code):
+                    err_msg = "Anti-bot challenge detected (Cloudflare/DataDome blocked static requests)"
+                elif looks_like_spa_shell(root_html):
+                    err_msg = "Client-rendered SPA detected (no readable content in static HTML — try --render)"
+            except Exception:
+                pass
 
         if progress_callback:
             progress_callback({
@@ -653,7 +794,7 @@ def stream_download(
                 "error": err_msg,
             })
         logger.warning("Download produced 0 pages for %s: %s", url, err_msg)
-        return {"pages": [], "provider": provider.name}
+        return {"pages": [], "provider": provider.name, "error": err_msg}
 
     # Persistence is owned solely by api.capture(): the facade snapshots
     # before the crawl and publishes the page tree/book/index afterwards.

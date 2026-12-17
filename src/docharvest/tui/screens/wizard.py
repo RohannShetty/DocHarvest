@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -175,6 +176,7 @@ class WizardSurface(VerticalScroll):
         self._pending_start = False
         self._capture_running = False
         self._capture_worker = None
+        self._cancel_event = threading.Event()
         self._options_used: CaptureOptions | None = None
         self._counts: dict[str, int] = {}
         self._started_at: float = 0.0
@@ -334,6 +336,7 @@ class WizardSurface(VerticalScroll):
     def action_cancel_capture(self) -> None:
         if not self._capture_running:
             return
+        self._cancel_event.set()
         if self._capture_worker is not None:
             self._capture_worker.cancel()
             self._capture_worker = None
@@ -378,12 +381,15 @@ class WizardSurface(VerticalScroll):
         if self._capture_running:
             return
         url = self.query_one("#url-input", Input).value.strip()
+        cancel_event = threading.Event()
+        self._cancel_event = cancel_event
         options = CaptureOptions(
             path_scope=_split_patterns(self.query_one("#scope-input", Input).value),
             exclude_paths=_split_patterns(self.query_one("#exclude-input", Input).value),
             site_versions=self._selected_versions(),
             snapshot=self.query_one("#snapshot-check", Checkbox).value,
             render=self.query_one("#render-check", Checkbox).value,
+            cancel_check=cancel_event.is_set,
         )
         self._options_used = options
         self._counts = {}

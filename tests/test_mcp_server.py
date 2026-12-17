@@ -1038,3 +1038,130 @@ class _FakeFindStorage:
 def subprocess_export(domain: str, fmt: str) -> dict:
     """Call the async export tool synchronously."""
     return asyncio.run(server.export_docs(domain=domain, format=fmt))
+
+
+# ── WP-A4 regressions: profiles, lazy singletons, book sections, changelog ──
+
+
+@pytest.mark.parametrize("profile", ["minimal", "full"])
+def test_main_registers_resources_and_prompts_for_profile(monkeypatch, profile):
+    """Both minimal and full MCP profiles must expose the resource templates and prompts."""
+    created: list[Any] = []
+    real_fastmcp = server.FastMCP
+
+    class CapturingFastMCP(real_fastmcp):  # type: ignore[misc, valid-type]
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+        def run(self, transport: str = "stdio") -> None:
+            return None
+
+    monkeypatch.setattr(server, "FastMCP", CapturingFastMCP)
+    server.main(profile=profile)
+
+    assert len(created) == 1
+    srv = created[0]
+    templates = {t.uri_template for t in srv._resource_manager.list_templates()}
+    prompts = {p.name for p in srv._prompt_manager.list_prompts()}
+    assert templates == {"docs://{domain}/book", "docs://{domain}/manifest"}
+    assert prompts == {"search_docset", "summarize_library"}
+
+
+def test_mcp_server_import_does_not_initialize_storage_or_search(tmp_path):
+    """Importing docharvest.mcp.server must not touch DOCHARVEST_HOME at import time."""
+    import os
+    import subprocess
+    import sys
+
+    home = tmp_path / "fresh_home"
+    env = {**os.environ, "DOCHARVEST_HOME": str(home)}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import docharvest.mcp.server as s; "
+                "assert s._storage is s._UNSET; "
+                "assert s._versioning is s._UNSET; "
+                "assert s._search is s._UNSET"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=Path(__file__).resolve().parent.parent,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert not (home / "search.db").exists()
+
+
+def test_read_doc_versioned_page_includes_subsections_and_strips_divider(tmp_path, monkeypatch):
+    """_page_section_in_book must return the full page block with ##/### subsections."""
+    from docharvest.storage import StorageManager, VersionManager
+
+    domain = "docs.subsections.test"
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    monkeypatch.setattr(server, "_search", None)
+    monkeypatch.setattr(server, "_versioning", VersionManager(storage))
+
+    pages_dir = storage.domain_dir(domain) / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    (pages_dir / "auth.md").write_text(
+        "---\ntitle: Auth\nsource_url: https://x/auth\n---\n\n# Auth\n\nLive auth\n",
+        encoding="utf-8",
+    )
+    storage.save_doc(
+        domain=domain,
+        content="# Auth\n\nLive auth",
+        url=f"https://{domain}/",
+        title="Docs",
+        pages=1,
+        provider="generic",
+    )
+    vdir = storage.versions_dir(domain)
+    vdir.mkdir(parents=True, exist_ok=True)
+    (vdir / "v1.0.0.md").write_text(
+        "# Home\n\nHome intro\n\n---\n\n"
+        "# Auth\n\nAuth overview.\n\n"
+        "## OAuth2\n\nToken exchange.\n\n"
+        "### PKCE\n\nCode verifier.\n\n"
+        "---\n\n"
+        "# Billing\n\nInvoices.\n",
+        encoding="utf-8",
+    )
+
+    res = call_tool(server.read_doc, domain=domain, path="auth.md", version="v1.0.0")
+    assert res["found"] is True
+    content = res["content"]
+    assert "Auth overview." in content
+    assert "## OAuth2" in content
+    assert "### PKCE" in content
+    assert "Invoices." not in content
+    assert not content.endswith("---")
+
+
+def test_get_changelog_nonexistent_and_single_version_counts(tmp_path, monkeypatch):
+    """Nonexistent/empty domains must report total_versions=0, single-version=1."""
+    from docharvest.storage import StorageManager, VersionManager
+
+    storage = StorageManager(base_dir=tmp_path)
+    monkeypatch.setattr(server, "_storage", storage)
+    monkeypatch.setattr(server, "_versioning", VersionManager(storage))
+
+    missing = call_tool(server.get_changelog, domain="missing.example.com")
+    assert missing["entries"] == []
+    assert missing["total_versions"] == 0
+
+    storage.save_doc(
+        domain="single.example.com",
+        content="# Single\n\nV1",
+        url="https://single.example.com/",
+        title="Single",
+        pages=1,
+        provider="generic",
+    )
+    single = call_tool(server.get_changelog, domain="single.example.com")
+    assert single["entries"] == []
+    assert single["total_versions"] == 1

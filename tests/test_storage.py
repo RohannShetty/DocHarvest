@@ -816,3 +816,68 @@ class TestLoadPageTraversal:
         secret = storage._domain_dir(domain).parent / "outside.md"
         secret.write_text("SECRET", encoding="utf-8")
         assert storage.load_page(domain, "sub/dir/../../../outside.md") is None
+
+
+class TestDomainLockHardening:
+    def test_stale_lock_unlink_failure_raises_instead_of_spinning(self, tmp_path, monkeypatch):
+        import os
+        import time
+        from docharvest.storage.locks import DomainLock, LockHeldError
+
+        lock = DomainLock(tmp_path, "stuck.example.com")
+        lock.path.parent.mkdir(parents=True, exist_ok=True)
+        lock.path.write_text("pid=999999 at=2020-01-01T00:00:00 domain=stuck.example.com\n", encoding="utf-8")
+        past = time.time() - 3600
+        os.utime(lock.path, (past, past))
+
+        orig_unlink = Path.unlink
+
+        def fail_unlink(self_path, *args, **kwargs):
+            if self_path == lock.path:
+                raise PermissionError("locked by another process")
+            return orig_unlink(self_path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "unlink", fail_unlink)
+
+        with pytest.raises(LockHeldError, match="stuck.example.com"):
+            lock.acquire()
+
+    @pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows-only path")
+    def test_win32_process_state_configures_64bit_handle_types(self, monkeypatch):
+        import ctypes
+        import os
+        from docharvest.storage.locks import _process_state
+
+        assert _process_state(os.getpid()) == "running"
+        kernel32 = ctypes.windll.kernel32
+        assert kernel32.OpenProcess.restype is ctypes.c_void_p
+        assert kernel32.GetExitCodeProcess.argtypes[0] is ctypes.c_void_p
+        assert kernel32.CloseHandle.argtypes == [ctypes.c_void_p]
+
+        # Also verify a >32-bit handle value passes cleanly through mocked calls
+        received_handles = []
+
+        def fake_open(*args):
+            return 0x1_0000_0042
+
+        def fake_exit(handle, out_ptr):
+            received_handles.append(handle)
+            return 1
+
+        def fake_close(handle):
+            received_handles.append(handle)
+            return 1
+
+        fake_k32 = type(
+            "K",
+            (),
+            {
+                "OpenProcess": staticmethod(fake_open),
+                "GetExitCodeProcess": staticmethod(fake_exit),
+                "CloseHandle": staticmethod(fake_close),
+            },
+        )()
+        monkeypatch.setattr(ctypes, "windll", type("W", (), {"kernel32": fake_k32})())
+        assert _process_state(1234) == "not_running"
+        assert received_handles == [0x1_0000_0042, 0x1_0000_0042]
+        assert fake_k32.OpenProcess.restype is ctypes.c_void_p

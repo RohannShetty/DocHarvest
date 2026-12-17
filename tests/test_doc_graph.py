@@ -115,3 +115,73 @@ class TestGraphCache:
         third = graphmod.load_graph_cached("cache.example.com", pages)
         assert calls["n"] == 2
         assert "New" in {node.label for node in third.nodes.values()}
+
+    def test_cache_evicts_lru_beyond_limit(self, tmp_path: Path):
+        import docharvest.search.graph as graphmod
+
+        graphmod._GRAPH_CACHE.clear()
+        dirs = []
+        for i in range(graphmod._GRAPH_CACHE_MAX + 3):
+            pages = tmp_path / f"site_{i}" / "pages"
+            _write_page(pages, "index.md", f"Site {i}", "Body.")
+            dirs.append((f"site{i}.example.com", pages))
+
+        # Populate first _GRAPH_CACHE_MAX entries
+        for domain, pages in dirs[: graphmod._GRAPH_CACHE_MAX]:
+            graphmod.load_graph_cached(domain, pages)
+
+        # Touch site_0 so it becomes MRU and site_1 becomes LRU
+        graphmod.load_graph_cached(dirs[0][0], dirs[0][1])
+
+        # Add one more entry -> site_1 should be evicted, site_0 retained
+        extra_domain, extra_pages = dirs[graphmod._GRAPH_CACHE_MAX]
+        graphmod.load_graph_cached(extra_domain, extra_pages)
+
+        assert len(graphmod._GRAPH_CACHE) == graphmod._GRAPH_CACHE_MAX
+        cached_domains = {k[0] for k in graphmod._GRAPH_CACHE}
+        assert "site0.example.com" in cached_domains
+        assert "site1.example.com" not in cached_domains
+        assert extra_domain in cached_domains
+
+
+class TestGraphHardening:
+    def test_prose_http_verbs_not_matched_as_endpoints(self, tmp_path: Path):
+        pages = tmp_path / "pages"
+        _write_page(
+            pages,
+            "guide.md",
+            "Guide",
+            "GET started quickly. POST request details. DELETE all files. PATCH notes.\n"
+            "Real endpoint: GET /api/v1/users/{id} and POST /\n",
+        )
+
+        graph = build_graph_from_pages("docs.example.com", pages)
+        endpoints = {n.label for n in graph.nodes.values() if n.node_type == "endpoint"}
+        assert endpoints == {"GET /api/v1/users/{id}", "POST /"}
+
+    def test_fenced_endpoints_and_links_ignored(self, tmp_path: Path):
+        pages = tmp_path / "pages"
+        _write_page(pages, "other.md", "Other", "Target page.")
+        _write_page(
+            pages,
+            "guide.md",
+            "Guide",
+            "```http\nGET /fenced/endpoint\n[ignored](other.md)\n```\n\n"
+            "~~~markdown\nPOST /tilde/endpoint\n[also-ignored](other.md)\n~~~\n",
+        )
+
+        graph = build_graph_from_pages("docs.example.com", pages)
+        assert [n for n in graph.nodes.values() if n.node_type == "endpoint"] == []
+        assert [e for e in graph.edges if e.relation == "links_to"] == []
+
+    def test_add_edge_deduplicates_source_target_relation(self):
+        from docharvest.search.graph import DocGraph, GraphEdge
+
+        graph = DocGraph("docs.example.com")
+        edge = GraphEdge(source_id="a", target_id="b", relation="links_to")
+        graph.add_edge(edge)
+        graph.add_edge(GraphEdge(source_id="a", target_id="b", relation="links_to"))
+        graph.add_edge(GraphEdge(source_id="a", target_id="b", relation="contains"))
+
+        assert len(graph.edges) == 2
+        assert len(graph._adjacency["a"]) == 2

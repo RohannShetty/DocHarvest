@@ -78,6 +78,22 @@ def _excerpt(text: str, limit: int = 240) -> str:
     return text[:limit] + "…" if len(text) > limit else text
 
 
+def _index_pages(pages: list[tuple[str, str]]) -> dict[str, str]:
+    """Key pages by heading while disambiguating duplicate headings."""
+    indexed: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for title, body in pages:
+        n = counts.get(title, 0) + 1
+        counts[title] = n
+        key = title if n == 1 else f"{title} ({n})"
+        while key in indexed:
+            n += 1
+            counts[title] = n
+            key = f"{title} ({n})"
+        indexed[key] = body
+    return indexed
+
+
 class RealEngine:
     """Production EngineProtocol over api.capture + storage + search."""
 
@@ -219,8 +235,8 @@ class RealEngine:
         storage = _storage_manager()
         old_text = storage.load_doc_version(domain, old_version) or ""
         new_text = storage.load_doc_version(domain, new_version) or ""
-        old_pages = dict(_split_pages(old_text))
-        new_pages = dict(_split_pages(new_text))
+        old_pages = _index_pages(_split_pages(old_text))
+        new_pages = _index_pages(_split_pages(new_text))
 
         changes: list[PageChange] = []
         unchanged = 0

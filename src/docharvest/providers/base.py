@@ -147,7 +147,7 @@ class Provider(ABC):
     PROBE_MD: bool = False
     #: Regex removing permalink anchors from converted Markdown.
     CLEAN_PERMALINK_RE: re.Pattern[str] | None = re.compile(
-        r"\s*\[(?:¶|#|⚓)\]\([^)]*\)| ¶(?=\n|$)"
+        r"\s*\[(?:¶|#|⚓|\uf0c1)\]\([^)]*\)| (?:¶|\uf0c1)(?=\n|$)"
     )
     #: Skip ``.md`` links during crawl-link extraction.
     SKIP_MD_LINKS: bool = False
