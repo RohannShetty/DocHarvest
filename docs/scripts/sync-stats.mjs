@@ -254,7 +254,7 @@ if (wantsRun) {
     const captured = `${error.stdout || ''}${error.stderr || ''}`;
     console.error(
       'sync-stats: the published numbers FAILED their own guards after writing:\n' +
-        captured.split('\n').filter((line) => line.includes('assert') || 'FAILED' in line).slice(-6).join('\n'),
+        captured.split('\n').filter((line) => line.includes('assert') || line.includes('FAILED')).slice(-6).join('\n'),
     );
     process.exitCode = 1;
   }

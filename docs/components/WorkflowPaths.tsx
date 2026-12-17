@@ -50,7 +50,6 @@ export function WorkflowPaths() {
   const [activeId, setActiveId] = useState<string>(WORKFLOW_PATHS[0].id);
   const baseId = useId();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const active = WORKFLOW_PATHS.find((path) => path.id === activeId) ?? WORKFLOW_PATHS[0];
 
   const focusTab = (id: string) => {
     setActiveId(id);
@@ -112,25 +111,32 @@ export function WorkflowPaths() {
               })}
             </div>
 
-            <div
-              role="tabpanel"
-              id={`${baseId}-panel-${active.id}`}
-              aria-labelledby={`${baseId}-tab-${active.id}`}
-              tabIndex={0}
-              className="pt-6 focus-visible:outline-2 focus-visible:outline-match"
-            >
-              <h3 className="text-xl font-semibold tracking-tight text-ink">{active.title}</h3>
-              <p className="sheet-body mt-3">{active.body}</p>
-              <code className="mt-5 block break-words border-l-2 border-match pl-3 text-xs leading-relaxed text-ink">
-                {active.command}
-              </code>
-              <a
-                href={active.href}
-                className="sheet-label mt-5 inline-flex min-h-11 cursor-pointer items-center text-match transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match"
-              >
-                {active.linkLabel}
-              </a>
-            </div>
+            {WORKFLOW_PATHS.map((path) => {
+              const selected = path.id === activeId;
+              return (
+                <div
+                  key={path.id}
+                  role="tabpanel"
+                  id={`${baseId}-panel-${path.id}`}
+                  aria-labelledby={`${baseId}-tab-${path.id}`}
+                  hidden={!selected}
+                  tabIndex={selected ? 0 : undefined}
+                  className="pt-6 focus-visible:outline-2 focus-visible:outline-match"
+                >
+                  <h3 className="text-xl font-semibold tracking-tight text-ink">{path.title}</h3>
+                  <p className="sheet-body mt-3">{path.body}</p>
+                  <code className="mt-5 block break-words border-l-2 border-match pl-3 text-xs leading-relaxed text-ink">
+                    {path.command}
+                  </code>
+                  <a
+                    href={path.href}
+                    className="sheet-label mt-5 inline-flex min-h-11 cursor-pointer items-center text-match transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match"
+                  >
+                    {path.linkLabel}
+                  </a>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

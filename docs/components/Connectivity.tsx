@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
-import { CONNECT_PATHS } from '../data/showcaseData';
+import { CONNECT_PATHS, DOC_HARVEST_CLIENTS } from '../data/showcaseData';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from '../data/mcpTools';
 import { PRODUCT_FACTS } from '../lib/stats';
 
@@ -61,7 +61,7 @@ export function Connectivity() {
               ))}
             </ul>
             <p className="sheet-label py-3 text-ink-3">
-              {MCP_RESOURCES.length} resources · {MCP_PROMPTS.length} prompts
+              {MCP_RESOURCES.length} resource templates · {MCP_PROMPTS.length} prompts
             </p>
           </div>
 
@@ -92,21 +92,39 @@ export function Connectivity() {
               })}
             </div>
 
-            <div
-              role="tabpanel"
-              id={`${baseId}-panel-${active.id}`}
-              aria-labelledby={`${baseId}-tab-${active.id}`}
-              tabIndex={0}
-              className="border border-t-0 border-rule-strong bg-bond px-4 py-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-match"
-            >
-              <h3 className="text-lg font-semibold tracking-tight text-ink">{active.title}</h3>
-              <p className="sheet-body mt-2 max-w-[58ch]">{active.detail}</p>
-              <pre className="mt-4 overflow-x-auto border border-rule bg-bond-2 p-4 font-mono text-xs leading-relaxed text-ink">
-                <code>{active.code}</code>
-              </pre>
-              <p className="sheet-label mt-3 text-ink-3">{active.note}</p>
-            </div>
+            {CONNECT_PATHS.map((path) => {
+              const selected = path.id === active.id;
+              return (
+                <div
+                  key={path.id}
+                  role="tabpanel"
+                  id={`${baseId}-panel-${path.id}`}
+                  aria-labelledby={`${baseId}-tab-${path.id}`}
+                  hidden={!selected}
+                  tabIndex={selected ? 0 : undefined}
+                  className="border border-t-0 border-rule-strong bg-bond px-4 py-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-match"
+                >
+                  <h3 className="text-lg font-semibold tracking-tight text-ink">{path.title}</h3>
+                  <p className="sheet-body mt-2 max-w-[58ch]">{path.detail}</p>
+                  <pre className="mt-4 overflow-x-auto border border-rule bg-bond-2 p-4 font-mono text-xs leading-relaxed text-ink">
+                    <code>{path.code}</code>
+                  </pre>
+                  <p className="sheet-label mt-3 text-ink-3">{path.note}</p>
+                </div>
+              );
+            })}
           </div>
+        </div>
+
+        <div className="mt-8 border-t border-rule pt-6">
+          <p className="sheet-label text-ink-3">
+            {DOC_HARVEST_CLIENTS.length} documented client configurations
+          </p>
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs text-ink-2">
+            {DOC_HARVEST_CLIENTS.map((client) => (
+              <li key={client}>{client}</li>
+            ))}
+          </ul>
         </div>
       </div>
     </section>

@@ -1,24 +1,29 @@
 # DocHarvest
 
-> Turn any documentation site into LLM-ready Markdown, vector RAG context & offline books. 100% local, MIT-licensed, zero telemetry.
+> Turn any public documentation site into clean local Markdown, llms.txt manifests, RAG JSONL, offline PDFs, and a FastMCP v2 tool surface. 100% local, MIT-licensed, zero telemetry.
 
-DocHarvest (PyPI package: `docharvest`) is a local-first documentation compiler: it auto-detects the documentation platform (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe, ReadTheDocs, generic SPAs), probes native `.md` endpoints, and compiles a deterministic knowledge corpus — per-page Markdown with SHA-256 YAML frontmatter, a consolidated `book.md` with table of contents, an `llms.txt` discovery manifest, an `llms-full.txt` full-content manifest, RAG-ready JSONL, and an embedded SQLite FTS5 search index.
+DocHarvest (PyPI package: `docharvest`) is a local-first documentation compiler. It detects the documentation framework (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, ReadTheDocs, or generic HTML/SPA fallback), probes native `<url>.md` endpoints where available, and emits a deterministic local corpus: per-page Markdown under `pages/` with 5-field YAML frontmatter (`source_url`, `title`, `crawl_date`, `content_hash`, `site_version`), a combined `book.md` (`docs.md` in `~/.docharvest/docs/<domain>/`), `llms.txt`, `llms-full.txt`, an embedded SQLite FTS5 BM25 search index (`search.db`), a semantic concept graph, semver snapshots (`versions/`), and optional RAG JSONL (`--rag`) and pure-Python `fpdf2` PDF handbooks (`--pdf`).
 
-Measured on the canonical full-suite capture: **673 pages in 18.2 seconds at ~83% token reduction** vs raw pages. This is a reference measurement, not a guarantee; reproduce local claims with the checked-in benchmark workflow.
+Reference capture measurement (2026-11-13, `https://docs.openalgo.in`): **470 pages in 76.4 seconds** (~6.2 pages/s, GitBook provider). No token-reduction percentage is claimed against readable text. Offline retrieval fixture (`benchmarks/run.py --dataset fixtures --k 5`): `hit@5 1.0`, `MRR 1.0` (`fixture-v1`).
 
-## Interfaces
+## Showcase & Reference Pages
 
-- [DocHarvest Showcase](https://rohannshetty.github.io/DocHarvest/): Product overview, output contract, agent integrations, and FAQ.
-- [GitHub Repository](https://github.com/RohannShetty/DocHarvest): Source code, releases, and the 14 documented AI client configs.
-- [PyPI: DocHarvest](https://pypi.org/project/docharvest/): `pip install docharvest`.
+- [DocHarvest Overview](https://rohannshetty.github.io/DocHarvest/): Product overview, live index specimen, workflows, outputs, and FAQ.
+- [MCP Server Reference](https://rohannshetty.github.io/DocHarvest/mcp/): All 12 stdio tools, minimal vs full profiles, 2 resource templates, 2 prompts, and client configs.
+- [Supported Platforms](https://rohannshetty.github.io/DocHarvest/platforms/): Priority-ranked readers for 8 documentation platforms plus generic HTML/SPA (`--render`) fallback.
+- [Output Contract](https://rohannshetty.github.io/DocHarvest/outputs/): On-disk folder layout, 5-field YAML frontmatter, `llms.txt`, `llms-full.txt`, FTS5, RAG JSONL, and PDFs.
+- [Compare](https://rohannshetty.github.io/DocHarvest/compare/): Local compiler vs cloud reader APIs and generic crawlers, verified benchmarks, and honest scope.
+- [Full Reference (`llms-full.txt`)](https://rohannshetty.github.io/DocHarvest/llms-full.txt): Complete single-file reference for agents and LLMs.
 
 ## Use With AI Coding Agents
 
-DocHarvest ships a FastMCP v2 server (`docharvest mcp`) with a minimal default profile and an explicit full profile (`docharvest mcp --profile full`). The full profile exposes 12 tools — including `download_docs`, `search_docs`, `find_docs`, and `read_doc` with AST-safe token bounding — for Cursor, Claude Code/Desktop, Windsurf, VS Code, OpenCode, Oh My Pi, and other MCP clients. Ready-made configs for 14 clients are in the README.
+DocHarvest ships a FastMCP v2 server (`docharvest mcp`) with the **`full` profile enabled by default** (12 tools, 2 resource templates `docs://{domain}/book` and `docs://{domain}/manifest`, and 2 prompts `search_docset` and `summarize_library`). Pass `docharvest mcp --profile minimal` to restrict startup schemas to the 5 core capture/retrieval tools (`download_docs`, `search_docs`, `list_domains`, `find_docs`, `read_doc`). Ready-made configs for 14 documented clients and `docharvest init --client <name>` are built in.
 
-A bundled agent skill (`docharvest`) ships inside the package and installs into any harness layout — `.agents/skills`, `.claude/skills`, `.cursor/skills`, `.gemini/skills`, `.github/skills`, `.omp/skills` — with `docharvest skill install docharvest -o <dir>`. The skill teaches an agent the `download_docs` → `search_docs(max_tokens=...)`/`read_doc` workflow and the CLI fallback when MCP is unavailable.
+A bundled agent skill (`docharvest`) installs into any harness directory with `docharvest skill install docharvest -o <dir>`.
 
 ## Optional
 
+- [GitHub Repository](https://github.com/RohannShetty/DocHarvest): Source code, releases, and documentation.
+- [PyPI: DocHarvest](https://pypi.org/project/docharvest/): `pip install docharvest`.
 - [Changelog](https://github.com/RohannShetty/DocHarvest/blob/master/CHANGELOG.md): Release history and version notes.
 - [MIT License](https://github.com/RohannShetty/DocHarvest/blob/master/LICENSE): 100% free and open source, no API keys, no telemetry.

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { VERSION } from "../lib/version";
-import { CANONICAL_URL, LLMS_URL, OG_IMAGE, SITE_ORIGIN } from "../lib/site";
+import { CANONICAL_URL, LLMS_URL, OG_IMAGE, OG_IMAGE_URL, SITE_ORIGIN } from "../lib/site";
 import { FAQ_ITEMS } from "../data/showcaseData";
 import { PRODUCT_FACTS, STATS } from "../lib/stats";
 import "./globals.css";
@@ -51,9 +51,17 @@ const jsonLd = {
       operatingSystem: "Windows, macOS, Linux",
       softwareVersion: VERSION,
       url: SITE_ORIGIN,
+      codeRepository: "https://github.com/RohannShetty/DocHarvest",
+      programmingLanguage: ["Python", "TypeScript"],
+      image: OG_IMAGE_URL,
+      sameAs: [
+        "https://github.com/RohannShetty/DocHarvest",
+        "https://pypi.org/project/docharvest/",
+      ],
+      releaseNotes: `https://github.com/RohannShetty/DocHarvest/releases/tag/v${VERSION}`,
       downloadUrl: "https://github.com/RohannShetty/DocHarvest/releases",
       description:
-        "Local-first documentation compiler: turns any doc site into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs. FastMCP v2 server for Cursor, Claude Code, Windsurf & 14+ AI coding agents. 100% local, MIT.",
+        "Local-first documentation compiler: turns any doc site (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, ReadTheDocs) into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs. FastMCP v2 server for Cursor, Claude Code, Windsurf & 14+ AI coding agents. 100% local, MIT.",
       license: "https://opensource.org/licenses/MIT",
       author: {
         "@type": "Person",
@@ -88,7 +96,16 @@ const jsonLd = {
       author: {
         "@type": "Person",
         name: "Rohan Shetty",
+        url: "https://github.com/RohannShetty",
       },
+      publisher: {
+        "@type": "Person",
+        name: "Rohan Shetty",
+        url: "https://github.com/RohannShetty",
+      },
+      datePublished: "2026-09-05",
+      dateModified: STATS.statsUpdated,
+      image: OG_IMAGE_URL,
       description:
         "How a capture writes a page tree, a combined book, an llms.txt manifest, and a search index, and how an MCP client reads that corpus over stdio.",
       url: `${SITE_ORIGIN}#how-it-works`,
@@ -129,7 +146,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
   title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
   description:
-    "Stop burning context tokens on cookie banners. DocHarvest compiles any doc portal (GitBook, Mintlify, Docusaurus, VitePress, MkDocs, ReadMe, RTD) into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs — 100% local, MIT, FastMCP included.",
+    "Stop burning context tokens on cookie banners. DocHarvest compiles any doc portal (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe, RTD) into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs — 100% local, MIT, FastMCP included.",
   alternates: {
     canonical: CANONICAL_URL,
     // The product's own manifest, advertised to agents and crawlers through

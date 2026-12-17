@@ -1,0 +1,137 @@
+# DocHarvest — Full Reference (`llms-full.txt`)
+
+> Local-first documentation compiler for LLMs, RAG pipelines, and FastMCP coding agents. MIT-licensed, Python >=3.10, zero telemetry, no account or API key required.
+
+- Canonical Site: https://rohannshetty.github.io/DocHarvest/
+- Compact Manifest (`llms.txt`): https://rohannshetty.github.io/DocHarvest/llms.txt
+- Source Repository: https://github.com/RohannShetty/DocHarvest
+- PyPI Package: https://pypi.org/project/docharvest/
+
+---
+
+## 1. Overview & Installation
+
+DocHarvest (`docharvest`) compiles public technical documentation sites into a deterministic local directory so humans and AI coding agents can read, search, diff, and cite documentation offline.
+
+Install and run:
+
+```bash
+pip install docharvest
+docharvest capture https://docs.example.com
+```
+
+Other entry surfaces:
+- `docharvest tui` — Textual terminal UI (Wizard, Library, Search, Diff, Diagnostics)
+- `docharvest gui` — PyWebView desktop GUI (with `--browser` fallback over localhost HTTP/SSE)
+- `docharvest mcp` — FastMCP v2 stdio server (default `--profile full`)
+- `docharvest skill install docharvest -o .agents/skills` — Install the bundled `SKILL.md` for skill-reading agents
+
+CLI subcommands (`docharvest --help`):
+`capture` (aliases `dl`, `crawl`), `setup`, `search`, `list` (`ls`), `history`, `diff`, `split`, `config`, `init`, `bench`, `mcp`, `skill`, `gui`, `tui`. (`gitbook-dl` remains as a short CLI alias.)
+
+Key `capture` flags:
+`--file`, `--scope` (repeatable), `--exclude` (repeatable), `--max-pages`, `--workers` (default `8`), `--latest-only`, `--versions`, `--output {both,library,local}`, `-o/--output-dir`, `--no-snapshot`, `--preset`, `--render` (Playwright Chromium for client-side SPAs), `--rag`, `--pdf`.
+
+---
+
+## 2. Supported Documentation Platforms (`ProviderRegistry`)
+
+Eight dedicated framework readers ranked by detection priority, plus a generic same-domain crawler fallback:
+
+| Provider | Priority | Discovery & Extraction Strategy |
+| --- | ---: | --- |
+| GitBook | 100 | Discovers pages from `/llms.txt`, probes `<url>.md` exports (stripping Agent Instructions boilerplate), and falls back to DOM extraction. |
+| Mintlify | 90 | Discovers routes via `/llms.txt` or `/sitemap.xml`, probes `<url>.md` endpoints, and falls back to article/main HTML extraction. |
+| Docusaurus | 80 | Discovers URLs from `/sitemap.xml`, probes `<url>.md`, and extracts `theme-doc-markdown` or `article` containers. |
+| Nextra | 75 | Discovers pages from `/sitemap.xml` or `/llms.txt`, strips Nextra nav/breadcrumb/TOC chrome, and probes `<url>.md` or `nextra-content` DOM. |
+| VitePress | 72 | Discovers URLs via `/sitemap.xml` or `/llms.txt`, probes `<url>.md`, and strips `VPNav`/`VPSidebar` chrome around `vp-doc` content. |
+| MkDocs | 70 | Reads `/search/search_index.json` (falling back to sitemap or `llms.txt`), probes `<url>.md`, and extracts `md-content__inner` without Material chrome. |
+| ReadMe.io | 65 | Discovers pages from `/sitemap.xml` or `/llms.txt`, probes `<url>.md`, and extracts `hub-content` or `markdown-body` without hub chrome. |
+| ReadTheDocs | 60 | Discovers routes via `/sitemap.xml` and extracts Sphinx `div.document` or `div.body` content after stripping `sphinxsidebar` and breadcrumbs. |
+| Generic HTML / SPA | 0 | Follows same-domain links respecting `--scope` and `--exclude`, extracting main/article content; supports `--render` for JS SPAs. |
+
+Reference page: https://rohannshetty.github.io/DocHarvest/platforms/
+
+---
+
+## 3. Output Contract (`output_contract.py`)
+
+Captures write atomically (`temp` + `os.replace`) to `./<domain>-docs/` (local) and `~/.docharvest/docs/<domain>/` (library) unless `--output local` or `--output library` is selected:
+
+- `pages/<relpath>.md`: One Markdown file per page with 5 pinned YAML frontmatter fields:
+  - `source_url`
+  - `title`
+  - `crawl_date` (UTC ISO-8601)
+  - `content_hash` (SHA-256 hex digest of Markdown body)
+  - `site_version`
+- `book.md` / `docs.md`: Combined Markdown handbook with deterministic Table of Contents (`book.md` in local dir, `docs.md` in library dir).
+- `llms.txt`: Compact discovery manifest listing captured titles, paths, and source URLs.
+- `llms-full.txt`: Full-content manifest containing all captured page bodies and hashes in deterministic order.
+- `search.db`: Embedded SQLite FTS5 BM25 search index (`~/.docharvest/search.db`, `porter unicode61` tokenizer).
+- `versions/v*.md`: Semver snapshots recorded before overwrites for `docharvest history`, `docharvest diff`, and rollback.
+- `*_rag.jsonl`: Chunked JSONL export (`--rag`) with `id`, `title`, `text`, and `metadata`.
+- `*_handbook.pdf`: Pure-Python offline PDF handbook (`--pdf`, `fpdf2`, zero C-dependencies).
+
+Reference page: https://rohannshetty.github.io/DocHarvest/outputs/
+
+---
+
+## 4. MCP Server Reference (`docharvest mcp`)
+
+Transport: stdio (`FastMCP`).
+Default profile: **`full`** (12 tools, 2 resource templates, 2 prompts).
+Optional compact profile: **`--profile minimal`** (5 core tools: `download_docs`, `search_docs`, `list_domains`, `find_docs`, `read_doc`).
+
+### Tools
+
+1. `download_docs(url, max_pages=None, workers=8, path_scope=None, exclude_paths=None, site_versions=None, output_mode="both")` `[minimal + full]` — Capture a documentation site into the local library and index it.
+2. `search_docs(query, domain=None, limit=10, max_tokens=2000)` `[minimal + full]` — SQLite FTS5 BM25 search returning ranked hits bounded by `max_tokens`.
+3. `list_domains()` `[minimal + full]` — List downloaded domains present on disk with page counts, sizes, providers, and versions.
+4. `find_docs(query, limit=10)` `[minimal + full]` — Resolve library or framework names to indexed domains.
+5. `read_doc(domain, path=None, topic=None, max_tokens=4000, version=None)` `[minimal + full]` — AST-safe token-bounded retrieval of a page (`path`) or extracted `topic` section.
+6. `get_doc(domain, version=None)` `[full]` — Read combined book length and 2,000-character preview for a domain or snapshot.
+7. `list_versions(domain)` `[full]` — List recorded semver snapshots for a domain.
+8. `diff_versions(domain, v1, v2)` `[full]` — Return unified diff text plus added and removed line counts.
+9. `get_changelog(domain)` `[full]` — Assemble changelog entries from consecutive snapshot diffs.
+10. `export_docs(domain, format="markdown")` `[full]` — Export `"markdown"`, `"jsonl"`, `"rag"`, or `"pdf"`.
+11. `query_doc_graph(domain, query, limit=10)` `[full]` — Query semantic concept graph (pages, headings, endpoints, code symbols) with 1-hop neighbors.
+12. `get_related_concepts(domain, concept)` `[full]` — Retrieve connected concepts for a graph node.
+
+### Resource Templates & Prompts
+
+- Resource templates:
+  - `docs://{domain}/book` — Unified Markdown handbook for a captured domain.
+  - `docs://{domain}/manifest` — `llms.txt` discovery manifest for a captured domain.
+- Prompts:
+  - `search_docset(domain, query)` — Retrieval-guided search prompt for a domain.
+  - `summarize_library()` — Library overview prompt via `list_domains`.
+
+### Client Integration
+
+Minimal stdio config (`mcpServers`):
+
+```json
+{
+  "mcpServers": {
+    "docharvest": {
+      "command": "uvx",
+      "args": ["docharvest", "mcp"]
+    }
+  }
+}
+```
+
+Documented clients: Claude Code, Claude Desktop, Cursor, Windsurf, VS Code, JetBrains, Zed, Cline, Continue.dev, Kiro, OpenCode, Oh My Pi (omp.sh), Antigravity / Gemini CLI, OpenAI Codex CLI. Generate client configs automatically via `docharvest init --client <name>`.
+
+Reference page: https://rohannshetty.github.io/DocHarvest/mcp/
+
+---
+
+## 5. Benchmarks, Comparison & Honest Scope
+
+- **Reference capture (2026-11-13)**: `https://docs.openalgo.in` — **470 pages in 76.4 seconds** (~6.2 pages/s, GitBook provider). Local throughput depends on target host latency, page count, and `--workers`.
+- **Token reduction**: **0% claimed** against visible page text (Markdown strips HTML markup and UI chrome while preserving readable content at similar token size).
+- **Retrieval fixture (`fixture-v1`)**: `uv run python benchmarks/run.py --dataset fixtures --k 5` -> `hit@5 = 1.00`, `MRR = 1.00`, `answer_containment@5 = 1.00`.
+- **Privacy & access boundaries**: Zero telemetry, analytics, or update calls. Outbound HTTP requests during capture target only the documentation domain specified. DocHarvest never bypasses logins, paywalls, rate limits, or CAPTCHAs and is intended strictly for public technical documentation.
+
+Reference page: https://rohannshetty.github.io/DocHarvest/compare/

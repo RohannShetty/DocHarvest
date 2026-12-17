@@ -55,8 +55,8 @@ const INSTALL_OPTIONS: InstallOption[] = [
     title: 'Docker',
     Icon: DockerIcon,
     command:
-      '# Run headless capture:\ndocker run --rm -v $(pwd)/data:/app/data rohanshetty/docharvest crawl https://docs.openalgo.in',
-    ctaUrl: 'https://github.com/RohannShetty/DocHarvest',
+      '# Build from the repository Dockerfile:\ndocker build -t docharvest .\n\n# Run headless capture into a mounted library:\ndocker run --rm -e DOCHARVEST_HOME=/data -v $(pwd)/data:/data docharvest capture https://docs.openalgo.in --output library',
+    ctaUrl: 'https://github.com/RohannShetty/DocHarvest/blob/master/Dockerfile',
     ctaLabel: 'View Dockerfile',
   },
 ];

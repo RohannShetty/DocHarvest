@@ -1,15 +1,22 @@
 import React from 'react';
+import { LLMS_URL, SITE_ORIGIN } from '../lib/site';
 import { VERSION } from '../lib/version';
 
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const REPO = 'https://github.com/RohannShetty/DocHarvest';
 
 const LINK_CLASS =
-  'inline-flex min-h-11 items-center text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-match focus-visible:outline-2 focus-visible:outline-match';
+  'inline-flex min-h-11 cursor-pointer items-center text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-match focus-visible:outline-2 focus-visible:outline-match';
 
 function FooterLink({ href, children }: { href: string; children: React.ReactNode }) {
   const external = href.startsWith('http') || href.startsWith('mailto:');
+  const resolved = external ? href : `${BASE_PATH}${href}`;
   return (
-    <a href={href} className={LINK_CLASS} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>
+    <a
+      href={resolved}
+      className={LINK_CLASS}
+      {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
+    >
       {children}
     </a>
   );
@@ -36,10 +43,16 @@ export function SiteFooter() {
           </div>
 
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-3 self-start text-sm sm:grid-cols-3">
-            <FooterLink href="#how-it-works">How it works</FooterLink>
-            <FooterLink href="#outputs">Outputs</FooterLink>
-            <FooterLink href="#integrations">Integrations</FooterLink>
-            <FooterLink href="#workflows">Workflows</FooterLink>
+            <FooterLink href="/#how-it-works">How it works</FooterLink>
+            <FooterLink href="/#outputs">Outputs</FooterLink>
+            <FooterLink href="/#integrations">Integrations</FooterLink>
+            <FooterLink href="/#workflows">Workflows</FooterLink>
+            <FooterLink href="/mcp/">MCP reference</FooterLink>
+            <FooterLink href="/platforms/">Platforms</FooterLink>
+            <FooterLink href="/outputs/">Output contract</FooterLink>
+            <FooterLink href="/compare/">Compare</FooterLink>
+            <FooterLink href={LLMS_URL}>llms.txt</FooterLink>
+            <FooterLink href={`${SITE_ORIGIN}llms-full.txt`}>llms-full.txt</FooterLink>
             <FooterLink href={`${REPO}#readme`}>Docs</FooterLink>
             <FooterLink href={`${REPO}/blob/master/CHANGELOG.md`}>Changelog</FooterLink>
             <FooterLink href={`${REPO}/blob/master/LICENSE`}>License</FooterLink>

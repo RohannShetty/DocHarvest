@@ -70,6 +70,7 @@ export interface ManifestCapture {
   bytes: {
     'book.md': number | null;
     'llms.txt': number | null;
+    'llms-full.txt'?: number | null;
     pages: number;
     total: number;
   };
@@ -79,6 +80,7 @@ export interface ManifestCapture {
   plates: {
     book: ManifestPlate | null;
     llms: ManifestPlate | null;
+    full?: ManifestPlate | null;
     page: ManifestPlate | null;
     rag: ManifestPlate | null;
   };

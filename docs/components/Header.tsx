@@ -6,22 +6,23 @@ import { useTheme } from './ThemeProvider';
 import { GithubIcon } from './Icons';
 import { VERSION } from '../lib/version';
 
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 /**
  * The sticky head.
  *
- * Wordmark, the five section anchors, Docs and GitHub as outbound links, the
- * theme toggle, and the Install action. The anchors also carry the current
- * section: an IntersectionObserver marks the one in view with aria-current and
- * a rule under the label, so the head says where you are instead of only where
- * you can go.
+ * Wordmark, the section anchors (pointing to `/#...` so subpages return to
+ * the landing page cleanly under `basePath`), Guides + Docs + GitHub links,
+ * the theme toggle, and the Install action.
  */
 
 const NAV = [
-  { href: '#product', label: 'Product' },
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#outputs', label: 'Outputs' },
-  { href: '#integrations', label: 'Integrations' },
-  { href: '#workflows', label: 'Workflows' },
+  { href: '/#product', id: 'product', label: 'Product' },
+  { href: '/#how-it-works', id: 'how-it-works', label: 'How it works' },
+  { href: '/#outputs', id: 'outputs', label: 'Outputs' },
+  { href: '/#integrations', id: 'integrations', label: 'Integrations' },
+  { href: '/#workflows', id: 'workflows', label: 'Workflows' },
+  { href: '/#guides', id: 'guides', label: 'Guides' },
 ];
 
 const DOCS_URL = 'https://github.com/RohannShetty/DocHarvest#readme';
@@ -37,7 +38,7 @@ function useActiveSection(): string {
   React.useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
 
-    const sections = NAV.map((item) => document.getElementById(item.href.slice(1))).filter(
+    const sections = NAV.map((item) => document.getElementById(item.id)).filter(
       (node): node is HTMLElement => node !== null,
     );
     if (sections.length === 0) return;
@@ -47,7 +48,7 @@ function useActiveSection(): string {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible) setActive('#' + visible.target.id);
+        if (visible) setActive('/#' + visible.target.id);
       },
       { rootMargin: '-20% 0px -60% 0px', threshold: [0, 0.25, 0.5] },
     );
@@ -68,14 +69,14 @@ export function Header({ onOpenInstallModal }: HeaderProps) {
     <header className="sticky top-0 z-40 border-b border-rule bg-bond">
       <div className="mx-auto flex min-h-16 w-full max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
         <a
-          href="#product"
+          href={`${BASE_PATH}/`}
           className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 focus-visible:outline-2 focus-visible:outline-match"
         >
           <span className="sheet-term text-base font-bold tracking-tight text-ink">DocHarvest</span>
           <span className="sheet-num text-[11px] font-medium text-match">v{VERSION}</span>
         </a>
 
-        {/* Five labels plus two outbound links need the full row; below that
+        {/* Six labels plus Docs need the full row; below that
             the compact scrolling row carries the anchors. */}
         <nav
           aria-label="Sections"
@@ -86,7 +87,7 @@ export function Header({ onOpenInstallModal }: HeaderProps) {
             return (
               <a
                 key={item.href}
-                href={item.href}
+                href={`${BASE_PATH}${item.href}`}
                 aria-current={isActive ? 'location' : undefined}
                 className={
                   'sheet-label cursor-pointer whitespace-nowrap border-b-2 py-5 transition-colors focus-visible:outline-2 focus-visible:outline-match ' +
@@ -115,7 +116,7 @@ export function Header({ onOpenInstallModal }: HeaderProps) {
             target="_blank"
             rel="noreferrer"
             aria-label="GitHub repository"
-            className="sheet-num inline-flex min-h-11 items-center gap-2 px-1 text-xs text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match"
+            className="sheet-num inline-flex min-h-11 cursor-pointer items-center gap-2 px-1 text-xs text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match"
           >
             <GithubIcon aria-hidden="true" className="h-4 w-4" />
             <span className="hidden sm:inline">GitHub</span>
@@ -151,7 +152,7 @@ export function Header({ onOpenInstallModal }: HeaderProps) {
           {NAV.map((item) => (
             <li key={item.href}>
               <a
-                href={item.href}
+                href={`${BASE_PATH}${item.href}`}
                 aria-current={active === item.href ? 'location' : undefined}
                 className={
                   'sheet-label block min-h-11 cursor-pointer whitespace-nowrap py-4 transition-colors focus-visible:outline-2 focus-visible:outline-match ' +

@@ -114,7 +114,7 @@ export function Hero({ onOpenInstallModal, indexData }: HeroProps) {
           </div>
           <div className="mt-4">
             <IndexSheet
-              rows={indexData.rows.slice(0, 14)}
+              rows={indexData.rows}
               mode="specimen"
               provenance={indexData.provenance}
             />

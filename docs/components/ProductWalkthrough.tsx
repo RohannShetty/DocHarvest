@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import React from 'react';
 import { VERSION } from '../lib/version';
 import {
@@ -7,6 +8,8 @@ import {
   OUTPUT_TREE,
 } from '../data/capture-evidence';
 
+const ASSET_BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
 export function ProductWalkthrough() {
   return (
     <section id="walkthrough" className="border-b border-rule">
@@ -15,15 +18,23 @@ export function ProductWalkthrough() {
           <p className="sheet-label text-match">03 — In the app</p>
           <h2 className="sheet-head mt-4 text-ink">The capture, shown as it ran.</h2>
           <p className="sheet-body mt-4">
-            Real output from DocHarvest {VERSION} on 2026-11-13. Current screenshots are not
-            available in this environment, so the section shows the run itself and the files
-            it wrote. Both are copyable, and the same command reproduces them.
+            Real output from DocHarvest {VERSION} on 2026-11-13 alongside views of Capture Studio
+            and the Document Library. Both the transcript and the emitted files are reproducible
+            from the command shown.
           </p>
         </div>
 
         <div className="mt-12 grid gap-10 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
           <figure>
             <div className="overflow-hidden border border-rule-strong bg-bond">
+              <Image
+                src={`${ASSET_BASE}/assets/capture_studio.png`}
+                alt="DocHarvest Capture Studio showing provider detection, progress bar, and live crawl logs"
+                width={1024}
+                height={576}
+                className="h-auto w-full border-b border-rule"
+                unoptimized
+              />
               <div className="border-b border-rule px-4 py-3 font-mono text-xs text-ink-2">
                 <span className="text-ink-3">$ </span>
                 {CAPTURE_COMMAND}
@@ -33,8 +44,8 @@ export function ProductWalkthrough() {
               </pre>
             </div>
             <figcaption className="sheet-label mt-3 text-ink-3">
-              A ten-page local capture: provider detection, pages written, and the files it
-              reports.
+              Capture Studio and a ten-page local capture transcript: provider detection, pages
+              written, and the files reported.
             </figcaption>
           </figure>
 
@@ -83,6 +94,14 @@ export function ProductWalkthrough() {
           </div>
           <figure className="order-1 lg:order-2">
             <div className="overflow-hidden border border-rule-strong bg-bond">
+              <Image
+                src={`${ASSET_BASE}/assets/document_library.png`}
+                alt="DocHarvest Document Library showing captured domains, providers, pages, and export actions"
+                width={1024}
+                height={576}
+                className="h-auto w-full border-b border-rule"
+                unoptimized
+              />
               <div className="border-b border-rule px-4 py-3 font-mono text-xs text-ink-2">
                 output tree, 20-page capture
               </div>
