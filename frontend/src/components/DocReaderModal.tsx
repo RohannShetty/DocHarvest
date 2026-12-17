@@ -96,7 +96,7 @@ export const DocReaderModal: React.FC<DocReaderModalProps> = ({ domain, theme, o
   const handleOpenFolder = () => {
     if (docData?.folder || docData?.path) {
       pyApi.openFolder(docData.folder || docData.path)
-      toast.info("Opened folder in Windows Explorer")
+      toast.info("Opened documentation folder")
     }
   }
 
@@ -135,7 +135,7 @@ export const DocReaderModal: React.FC<DocReaderModalProps> = ({ domain, theme, o
                 className="h-8 gap-1.5 text-xs border-border"
               >
                 <FolderOpen className="h-3.5 w-3.5" />
-                <span>Explorer</span>
+                <span>Open Folder</span>
               </Button>
             )}
             <Button

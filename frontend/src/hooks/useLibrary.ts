@@ -1,19 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react"
-import { pyApi } from "@/lib/bridge"
+import { pyApi, LibraryItem } from "@/lib/bridge"
 
-export interface LibraryItem {
-  domain: string
-  source_url?: string
-  total_pages?: number
-  pages_count?: number
-  created_at?: string
-  last_captured?: string
-  size_bytes?: number
-  provider?: string
-  versions?: string[]
-  snapshots?: string[]
-  [key: string]: any
-}
+export type { LibraryItem }
 
 export function useLibrary() {
   const [library, setLibrary] = useState<LibraryItem[]>([])

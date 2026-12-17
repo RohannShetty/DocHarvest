@@ -1,4 +1,5 @@
 import React, { useState } from "react"
+import { APP_VERSION } from "@/lib/version"
 import {
   BookOpen,
   Sparkles,
@@ -89,17 +90,15 @@ export const InAppDocsView: React.FC = () => {
               Standard Output Tree Structure
             </h3>
             <div className="relative rounded-xl border border-border bg-muted p-4 text-xs font-mono text-muted-foreground">
-              <pre className="overflow-x-auto leading-relaxed">{`data/
-└── docs.openalgo.in/
-    ├── pages/                     # Modular individual markdown files
-    │   ├── 001_quickstart.md
-    │   └── 002_api_reference.md
-    ├── book.md                    # Consolidated handbook with hierarchical TOC
-    ├── llms.txt                   # Standardized AI discovery manifest
-    ├── exports/
-    │   ├── openalgo_rag.jsonl     # Tokenized vector chunks + metadata
-    │   └── openalgo_handbook.pdf  # Pure-Python styled PDF handbook
-    └── .manifest.json             # Cryptographic hashes, crawl metrics & engine version`}</pre>
+              <pre className="overflow-x-auto leading-relaxed">{`~/.docharvest/docs/<domain>/
+├── pages/                     # Individual per-page Markdown files
+│   ├── index.md
+│   └── api_reference.md
+├── book.md                    # Consolidated handbook with hierarchical TOC
+├── llms.txt                   # Standardized AI discovery manifest
+├── llms-full.txt              # Full-body AI context manifest
+├── versions/                  # Semver snapshots for diff & rollback
+└── metadata.json              # Crawl metrics, hashes & snapshot registry`}</pre>
             </div>
           </div>
         </div>
@@ -230,13 +229,13 @@ playwright install chromium`}</pre>
             </h3>
             <div className="relative rounded-xl border border-border bg-muted p-4 text-xs font-mono text-muted-foreground">
               <button
-                onClick={() => handleCopyCode("render_cli", "docharvest crawl https://omp.sh/docs --render")}
+                onClick={() => handleCopyCode("render_cli", "docharvest capture https://omp.sh/docs --render")}
                 className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
               >
                 {copiedKey === "render_cli" ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
               </button>
-              <pre>{`# CLI Crawl with Headless JavaScript Execution
-docharvest crawl https://omp.sh/docs --render`}</pre>
+              <pre>{`# CLI Capture with Headless JavaScript Execution
+docharvest capture https://omp.sh/docs --render`}</pre>
             </div>
           </div>
         </div>
@@ -260,28 +259,28 @@ docharvest crawl https://omp.sh/docs --render`}</pre>
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <span className="font-mono text-xs font-semibold text-foreground">1. Basic Crawl & Extraction</span>
+              <span className="font-mono text-xs font-semibold text-foreground">1. Basic Capture &amp; Extraction</span>
               <div className="relative rounded-xl border border-border bg-muted p-3 text-xs font-mono text-muted-foreground">
                 <button
-                  onClick={() => handleCopyCode("cli_crawl", "docharvest crawl https://docs.openalgo.in/ --rag --pdf")}
+                  onClick={() => handleCopyCode("cli_crawl", "docharvest capture https://docs.openalgo.in/ --rag --pdf")}
                   className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
                 >
                   {copiedKey === "cli_crawl" ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
                 </button>
-                <pre>{`docharvest crawl https://docs.openalgo.in/ --rag --pdf`}</pre>
+                <pre>{`docharvest capture https://docs.openalgo.in/ --rag --pdf`}</pre>
               </div>
             </div>
 
             <div className="space-y-2">
-              <span className="font-mono text-xs font-semibold text-foreground">2. Path Scoping & Worker Limits</span>
+              <span className="font-mono text-xs font-semibold text-foreground">2. Path Scoping &amp; Worker Limits</span>
               <div className="relative rounded-xl border border-border bg-muted p-3 text-xs font-mono text-muted-foreground">
                 <button
-                  onClick={() => handleCopyCode("cli_scope", "docharvest crawl https://docs.example.com/ --scope /api/ --workers 12 --max-pages 50")}
+                  onClick={() => handleCopyCode("cli_scope", "docharvest capture https://docs.example.com/ --scope /api/ --workers 12 --max-pages 50")}
                   className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
                 >
                   {copiedKey === "cli_scope" ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
                 </button>
-                <pre>{`docharvest crawl https://docs.example.com/ --scope /api/ --workers 12 --max-pages 50`}</pre>
+                <pre>{`docharvest capture https://docs.example.com/ --scope /api/ --workers 12 --max-pages 50`}</pre>
               </div>
             </div>
 
@@ -578,7 +577,7 @@ docharvest --gui`}</pre>
               In-App Documentation & Guides
             </h1>
             <p className="text-xs text-muted-foreground">
-              Comprehensive reference for DocHarvest v11 features, CLI commands, and MCP v2 tools.
+              Comprehensive reference for DocHarvest v{APP_VERSION} features, CLI commands, and MCP v2 tools.
             </p>
           </div>
         </div>

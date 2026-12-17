@@ -176,7 +176,7 @@ export const DiagnosticsView: React.FC = () => {
             <span>Last Capture Run Audit</span>
           </CardTitle>
           <CardDescription className="text-xs">
-            Diagnostics details reported by the v9 crawler engine.
+            Diagnostics details reported by the DocHarvest capture engine.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-5 pt-0">

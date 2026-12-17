@@ -31,7 +31,7 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    title: "Welcome to DocHarvest v11",
+    title: `Welcome to DocHarvest v${APP_VERSION}`,
     subtitle: "Turn Any Documentation Site into LLM-Ready Markdown & Vector Context",
     description: "DocHarvest is a local-first documentation harvester, AI context compiler, and FastMCP server. It cleans up to 89% of token-wasting navigation boilerplate and outputs structured knowledge corpora.",
     icon: Sparkles,
@@ -217,9 +217,10 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ open, onClose })
               <button
                 key={idx}
                 onClick={() => setCurrentStep(idx)}
+                aria-label={`Go to step ${idx + 1}`}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
                   idx === currentStep
-                    ? "w-8 bg-muted"
+                    ? "w-8 bg-primary"
                     : idx < currentStep
                     ? "w-2.5 bg-primary/40"
                     : "w-2.5 bg-muted"

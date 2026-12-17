@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react"
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { 
   GitCompare, 
   FileCode, 
@@ -16,76 +16,119 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { pyApi } from "@/lib/bridge"
+import {
+  pyApi,
+  LibraryItem,
+  DocGraphResponse,
+  DocGraphNode,
+  DiffSnapshotsResponse,
+} from "@/lib/bridge"
+import { classifyDiffLine } from "@/lib/flow"
 import { onEnterSubmit } from "@/lib/keyboard"
 import { toast } from "sonner"
-import { initMermaid, loadMermaid } from "@/components/MarkdownViewer"
+import { initMermaid, loadMermaid } from "@/lib/mermaid"
 
 interface DiffViewProps {
-  library: any[]
+  library: LibraryItem[]
   selectedDomain?: string
+  theme?: "dark" | "light"
   onOpenDocReader?: (domain: string) => void
 }
 
-export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: selectedDomainProp, onOpenDocReader }) => {
+export const DiffView: React.FC<DiffViewProps> = ({
+  library,
+  selectedDomain: selectedDomainProp,
+  theme,
+  onOpenDocReader,
+}) => {
   const [activeSubTab, setActiveSubTab] = useState<"graph" | "diff">("graph")
-  const [selectedDomain, setSelectedDomain] = useState<string>(library[0]?.domain || selectedDomainProp || "")
-
-  // Sync selectedDomain when the library loads asynchronously or the parent
-  // navigates in with an explicit domain (Capture Studio "Graph & Diff").
-  useEffect(() => {
-    if (selectedDomainProp && library.some((item) => item.domain === selectedDomainProp)) {
-      setSelectedDomain(selectedDomainProp)
-    } else if (library.length > 0 && !library.some((item) => item.domain === selectedDomain)) {
-      setSelectedDomain(library[0].domain)
-    }
-  }, [library, selectedDomainProp, selectedDomain])
+  const [selectedDomain, setSelectedDomain] = useState<string>(
+    () => selectedDomainProp || library[0]?.domain || ""
+  )
+  const prevDomainPropRef = useRef<string | undefined>(selectedDomainProp)
 
   // ── Version Diff State ────────────────────────────────────────────────
   const [v1, setV1] = useState<string>("")
   const [v2, setV2] = useState<string>("")
-  const [diffResult, setDiffResult] = useState<any>(null)
+  const [diffResult, setDiffResult] = useState<DiffSnapshotsResponse | null>(null)
   const [loadingDiff, setLoadingDiff] = useState<boolean>(false)
 
   // ── DocGraph State ────────────────────────────────────────────────────
-  const [graphData, setGraphData] = useState<any>(null)
+  const [graphData, setGraphData] = useState<DocGraphResponse | null>(null)
   const [graphQuery, setGraphQuery] = useState<string>("")
   const [loadingGraph, setLoadingGraph] = useState<boolean>(false)
   const [selectedNodeType, setSelectedNodeType] = useState<string>("all")
-  const [selectedNode, setSelectedNode] = useState<any>(null)
+  const [selectedNode, setSelectedNode] = useState<DocGraphNode | null>(null)
   const mermaidContainerRef = useRef<HTMLDivElement>(null)
+  const graphRequestSeqRef = useRef<number>(0)
+  const graphQueryRef = useRef<string>(graphQuery)
+  useEffect(() => {
+    graphQueryRef.current = graphQuery
+  }, [graphQuery])
+
+  const resolvedTheme: "dark" | "light" =
+    theme ?? (document.documentElement.classList.contains("dark") ? "dark" : "light")
+
+  // Sync selectedDomain when the library loads asynchronously or the parent
+  // navigates in with an explicit domain (Capture Studio "Graph & Diff"),
+  // without overriding manual dropdown changes when selectedDomainProp is unchanged.
+  useEffect(() => {
+    const propInLibrary =
+      Boolean(selectedDomainProp) && library.some((item) => item.domain === selectedDomainProp)
+
+    if (selectedDomainProp && selectedDomainProp !== prevDomainPropRef.current && propInLibrary) {
+      prevDomainPropRef.current = selectedDomainProp
+      setSelectedDomain(selectedDomainProp)
+      setV1("")
+      setV2("")
+      setDiffResult(null)
+      return
+    }
+    prevDomainPropRef.current = selectedDomainProp
+
+    if (library.length > 0 && !library.some((item) => item.domain === selectedDomain)) {
+      setSelectedDomain(propInLibrary && selectedDomainProp ? selectedDomainProp : library[0].domain)
+    }
+  }, [library, selectedDomainProp, selectedDomain])
 
   const currentItem = library.find((item) => item.domain === selectedDomain)
   const snapshots = (currentItem?.snapshots && currentItem.snapshots.length > 0)
     ? currentItem.snapshots
     : []
 
-  // Load DocGraph when selected domain changes or sub-tab is activated
-  const loadDocGraph = async (domain: string, query: string = "") => {
+  // Load DocGraph when selected domain changes or user submits a query
+  const loadDocGraph = useCallback(async (domain: string, query: string = "") => {
     if (!domain) return
+    const seq = ++graphRequestSeqRef.current
     setLoadingGraph(true)
     try {
       const res = await pyApi.getDocGraph(domain, query)
+      if (seq !== graphRequestSeqRef.current) return
       if (res && (res.success || res.nodes || res.results)) {
         setGraphData(res)
         setSelectedNode(res.results?.[0] || res.nodes?.[0] || null)
       } else {
-        setGraphData({ domain, nodes: [], edges: [], results: [], node_count: 0, edge_count: 0 })
+        setGraphData({ success: true, domain, nodes: [], edges: [], results: [], node_count: 0, edge_count: 0 })
+        setSelectedNode(null)
       }
-    } catch (err: any) {
-      toast.error(`Error loading DocGraph: ${err.message}`)
+    } catch (err: unknown) {
+      if (seq !== graphRequestSeqRef.current) return
+      const errMsg = err instanceof Error ? err.message : String(err)
+      toast.error(`Error loading DocGraph: ${errMsg}`)
     } finally {
-      setLoadingGraph(false)
+      if (seq === graphRequestSeqRef.current) {
+        setLoadingGraph(false)
+      }
     }
-  }
+  }, [])
 
   useEffect(() => {
     if (selectedDomain) {
-      loadDocGraph(selectedDomain, graphQuery)
+      void loadDocGraph(selectedDomain, graphQueryRef.current)
     }
-  }, [selectedDomain])
+  }, [selectedDomain, loadDocGraph])
 
-  // Generate Mermaid Diagram source from graph data
+  // Generate Mermaid Diagram source from graph data (classDefs appended at render time)
   const mermaidGraphCode = useMemo(() => {
     if (!graphData) return ""
     const nodes = (graphData.nodes || graphData.results || []).slice(0, 18)
@@ -115,12 +158,20 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
       return candidate
     }
 
-    // Mermaid labels inside ["..."] must not contain stray brackets/quotes.
+    // Mermaid labels inside ["..."] must not contain stray brackets, quotes,
+    // newlines, semicolons, or hashes.
     const escapeLabel = (s: string) =>
-      String(s).replace(/["\\]/g, "'").replace(/\[/g, "(").replace(/\]/g, ")").slice(0, 28)
+      String(s)
+        .replace(/[\r\n;#]+/g, " ")
+        .replace(/["\\]/g, "'")
+        .replace(/\[/g, "(")
+        .replace(/\]/g, ")")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 28)
 
     const renderedNodes = new Set<string>()
-    nodes.forEach((n: any) => {
+    nodes.forEach((n) => {
       const nid = shortForFullId(String(n.id || n.label))
       renderedNodes.add(nid)
       const lbl = escapeLabel(n.label || n.id)
@@ -136,28 +187,26 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
     // Render only real edges whose endpoints are both present in the diagram.
     // graph.query() now returns matched edges; no fabricated `-.->|contains|`
     // fallback chains are drawn.
-    edges.forEach((e: any) => {
+    edges.forEach((e) => {
       const srcID = String(e.source || "")
       const tgtID = String(e.target || "")
       if (!srcID || !tgtID) return
       const src = shortForFullId(srcID)
       const tgt = shortForFullId(tgtID)
       if (!renderedNodes.has(src) || !renderedNodes.has(tgt)) return
-      const rel = String(e.relation || "links").replace(/["\\]/g, "'")
+      const rel =
+        String(e.relation || "links")
+          .replace(/[\r\n;#|]+/g, " ")
+          .replace(/["\\]/g, "'")
+          .replace(/\s+/g, " ")
+          .trim() || "links"
       lines.push(`  ${src} -->|${rel}| ${tgt}`)
     })
-
-    // One amber accent per diagram (endpoints); everything else sits on the
-    // neutral sheet palette. Colours come from the live brand tokens.
-    const b = brandTokens()
-    lines.push(`  classDef endpoint fill:${b.match}20,stroke:${b.match},stroke-width:2px,color:${b.match};`)
-    lines.push(`  classDef heading fill:${b.bond3},stroke:${b.rule},stroke-width:1px,color:${b.ink2};`)
-    lines.push(`  classDef page fill:${b.bond2},stroke:${b.rule},stroke-width:1.5px,color:${b.ink2};`)
 
     return lines.join("\n")
   }, [graphData])
 
-  // Render Mermaid Diagram
+  // Render Mermaid Diagram (re-runs on theme toggle after App syncs <html> class)
   useEffect(() => {
     if (!mermaidContainerRef.current || !mermaidGraphCode || activeSubTab !== "graph") return
 
@@ -166,11 +215,16 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
       try {
         const mermaid = await loadMermaid()
         if (cancelled) return
-        initMermaid(
-          document.documentElement.classList.contains("dark") ? "dark" : "light"
-        )
+        initMermaid(resolvedTheme)
+        const b = brandTokens()
+        const diagramSource = [
+          mermaidGraphCode,
+          `  classDef endpoint fill:${b.match}20,stroke:${b.match},stroke-width:2px,color:${b.match};`,
+          `  classDef heading fill:${b.bond3},stroke:${b.rule},stroke-width:1px,color:${b.ink2};`,
+          `  classDef page fill:${b.bond2},stroke:${b.rule},stroke-width:1.5px,color:${b.ink2};`,
+        ].join("\n")
         const id = `docgraph-svg-${Date.now()}`
-        const { svg } = await mermaid.render(id, mermaidGraphCode)
+        const { svg } = await mermaid.render(id, diagramSource)
         if (!cancelled && mermaidContainerRef.current) {
           mermaidContainerRef.current.innerHTML = svg
         }
@@ -182,7 +236,7 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
     return () => {
       cancelled = true
     }
-  }, [mermaidGraphCode, activeSubTab])
+  }, [mermaidGraphCode, activeSubTab, resolvedTheme])
 
   // Filtered nodes
   const filteredNodes = useMemo(() => {
@@ -592,7 +646,7 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
               </div>
 
               <div className="space-y-3">
-                {diffResult.changes?.map((c: any, idx: number) => (
+                {diffResult.changes?.map((c, idx) => (
                   <Card key={idx} className="sheet-card overflow-hidden">
                     <div className="flex items-center justify-between border-b border-border/50 bg-muted/30 px-4 py-2.5">
                       <div className="flex items-center gap-2 font-mono text-xs text-foreground font-semibold">
@@ -608,19 +662,20 @@ export const DiffView: React.FC<DiffViewProps> = ({ library, selectedDomain: sel
                     <div className="p-4 font-mono text-xs bg-background/70 overflow-x-auto select-text leading-relaxed">
                       {c.diff_text ? (
                         <div className="flex flex-col gap-0.5">
-                          {c.diff_text.split("\n").map((line: string, lIdx: number) => {
-                            const isAdd = line.startsWith("+") && !line.startsWith("+++")
-                            const isDel = line.startsWith("-") && !line.startsWith("---")
-                            const isHdr = line.startsWith("@@")
+                          {c.diff_text.split("\n").map((line, lIdx) => {
+                            const kind = classifyDiffLine(line)
+                            const lineClass =
+                              kind === "add"
+                                ? "bg-success/15 text-success font-medium"
+                                : kind === "del"
+                                  ? "bg-destructive/15 text-destructive"
+                                  : kind === "header"
+                                    ? "text-primary/80 font-bold bg-primary/5"
+                                    : "text-muted-foreground"
                             return (
                               <div
                                 key={lIdx}
-                                className={`px-1.5 py-0.5 font-mono ${
-                                  isAdd ? "bg-success/15 text-success font-medium" :
-                                  isDel ? "bg-destructive/15 text-destructive" :
-                                  isHdr ? "text-primary/80 font-bold bg-primary/5" :
-                                  "text-muted-foreground"
-                                }`}
+                                className={`px-1.5 py-0.5 font-mono ${lineClass}`}
                               >
                                 {line}
                               </div>

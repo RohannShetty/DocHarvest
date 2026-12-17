@@ -257,4 +257,26 @@ describe("BatchController", () => {
     assert.strictEqual(outcome.failed, 1) // b.com failed
     assert.strictEqual(outcome.stoppedEarly, false)
   })
+
+  it("trims and filters blank URLs before setting outcome.total", async () => {
+    const { controller: emptyCtrl, driver: emptyDriver } = makeControllerAndDriver({ success: true })
+    const blankOutcome = await emptyCtrl.run(["", "   ", "\t"], emptyDriver)
+    assert.strictEqual(blankOutcome.total, 0)
+    assert.strictEqual(blankOutcome.completed, 0)
+    assert.deepStrictEqual(emptyDriver.startCalls, [])
+
+    const { controller, driver } = makeControllerAndDriver({ success: true })
+    const runPromise = controller.run(["  https://a.com  ", "", "   ", "https://b.com"], driver)
+    await tick()
+    controller.markComplete({ success: true })
+    await tick()
+    controller.markComplete({ success: true })
+    const outcome = await runPromise
+
+    assert.strictEqual(outcome.total, 2)
+    assert.strictEqual(outcome.completed, 2)
+    assert.deepStrictEqual(driver.startCalls, ["https://a.com", "https://b.com"])
+    assert.strictEqual(outcome.results[0].index, 0)
+    assert.strictEqual(outcome.results[1].index, 1)
+  })
 })

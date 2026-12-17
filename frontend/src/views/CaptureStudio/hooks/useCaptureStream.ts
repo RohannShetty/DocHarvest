@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { pyApi, CaptureProgressPayload, CaptureDonePayload } from "@/lib/bridge"
+import { pyApi, CaptureProgressPayload, CaptureDonePayload, CaptureOptionsPayload } from "@/lib/bridge"
+import { canonicalDomainFromUrl } from "@/lib/flow"
 import { RingBuffer } from "./ringBuffer"
 import { LogEntry, LiveTelemetry } from "../types"
 import { BatchController } from "@/lib/batch"
@@ -8,11 +9,11 @@ import { toast } from "sonner"
 export interface UseCaptureStreamOptions {
   onCaptureCompleted: () => void
   batchControllerRef?: React.MutableRefObject<BatchController>
-  isBatchRunning?: () => boolean
+  batchRunningRef?: React.MutableRefObject<boolean>
 }
 
 export function useCaptureStream(options: UseCaptureStreamOptions) {
-  const { onCaptureCompleted, batchControllerRef, isBatchRunning } = options
+  const { onCaptureCompleted, batchControllerRef, batchRunningRef } = options
 
   const ringBufferRef = useRef<RingBuffer<LogEntry>>(new RingBuffer<LogEntry>(5000))
   const [logs, setLogs] = useState<LogEntry[]>([])
@@ -37,31 +38,26 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const capturingRef = useRef<boolean>(false)
-
-  // Synchronize rAF flush loop
+  const onCaptureCompletedRef = useRef(onCaptureCompleted)
   useEffect(() => {
-    let active = true
+    onCaptureCompletedRef.current = onCaptureCompleted
+  }, [onCaptureCompleted])
 
-    const loop = () => {
-      if (!active) return
-      if (dirtyLogsRef.current) {
-        setLogs(ringBufferRef.current.toArray())
-        dirtyLogsRef.current = false
-      }
-      rafIdRef.current = requestAnimationFrame(loop)
-    }
-
-    rafIdRef.current = requestAnimationFrame(loop)
-
+  // Clean up any pending rAF or interval timer on unmount.
+  useEffect(() => {
     return () => {
-      active = false
-      if (rafIdRef.current !== null) {
+      if (rafIdRef.current !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
       }
     }
   }, [])
 
-  // Append a log entry to ring buffer and flag for next rAF paint
+  // Append a log entry to ring buffer and schedule an on-demand rAF flush.
   const appendLog = useCallback((entry: Omit<LogEntry, "id" | "time">) => {
     const fullEntry: LogEntry = {
       id: Math.random().toString(36).substring(2, 9),
@@ -70,15 +66,35 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
     }
     ringBufferRef.current.push(fullEntry)
     dirtyLogsRef.current = true
+
+    if (typeof requestAnimationFrame !== "function") {
+      dirtyLogsRef.current = false
+      setLogs(ringBufferRef.current.toArray())
+      return
+    }
+
+    if (rafIdRef.current === null) {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = null
+        if (dirtyLogsRef.current) {
+          dirtyLogsRef.current = false
+          setLogs(ringBufferRef.current.toArray())
+        }
+      })
+    }
   }, [])
 
   const clearLogs = useCallback(() => {
     ringBufferRef.current.clear()
-    setLogs([])
     dirtyLogsRef.current = false
+    if (rafIdRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafIdRef.current)
+      rafIdRef.current = null
+    }
+    setLogs([])
   }, [])
 
-  // Register bridge callbacks
+  // Register bridge callbacks once for the lifetime of CaptureStudio.
   useEffect(() => {
     window.onCaptureProgress = (data: CaptureProgressPayload) => {
       setTelemetry((prev) => ({
@@ -94,6 +110,7 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
       if (data.kind === "downloaded") level = "downloaded"
       else if (data.kind === "discovered") level = "discovered"
       else if (data.kind === "failed") level = "error"
+      else if (data.kind === "warn") level = "warn"
       else if (data.kind === "written") level = "written"
 
       const message =
@@ -109,12 +126,20 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
     }
 
     window.onCaptureDone = (data: CaptureDonePayload) => {
-      if (timerRef.current) clearInterval(timerRef.current)
       capturingRef.current = false
 
-      if (isBatchRunning?.() && batchControllerRef?.current) {
-        batchControllerRef.current.markComplete(data)
+      if (batchRunningRef?.current && batchControllerRef?.current) {
+        batchControllerRef.current.markComplete({
+          success: data.success,
+          cancelled: data.cancelled,
+          error: data.error ?? undefined,
+        })
         return
+      }
+
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
       }
 
       setIsCapturing(false)
@@ -136,29 +161,24 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
           toast.error(`Capture failed: ${err}`)
         }
       }
-      onCaptureCompleted()
+      onCaptureCompletedRef.current()
     }
 
     return () => {
       window.onCaptureProgress = undefined
       window.onCaptureDone = undefined
     }
-  }, [appendLog, onCaptureCompleted, isBatchRunning, batchControllerRef])
+  }, [appendLog, batchControllerRef, batchRunningRef])
 
   const startCapture = useCallback(
-    async (crawlUrl: string, apiOptions: any): Promise<boolean> => {
+    async (crawlUrl: string, apiOptions: CaptureOptionsPayload): Promise<boolean> => {
       const trimmed = crawlUrl.trim()
       if (!trimmed) {
         toast.error("Please enter a valid documentation URL")
         return false
       }
 
-      try {
-        const u = new URL(trimmed)
-        setLastDomain(u.hostname.replace("www.", ""))
-      } catch {
-        setLastDomain(trimmed)
-      }
+      setLastDomain(canonicalDomainFromUrl(trimmed))
 
       setIsCapturing(true)
       capturingRef.current = true
@@ -184,21 +204,29 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
       try {
         const res = await pyApi.startCapture(trimmed, apiOptions)
         if (!res.success) {
-          toast.error(`Could not start capture: ${res.error}`)
+          const errMsg = res.error || "Could not start capture"
+          toast.error(`Could not start capture: ${errMsg}`)
           setIsCapturing(false)
           capturingRef.current = false
-          setCaptureError(res.error)
-          if (timerRef.current) clearInterval(timerRef.current)
+          setCaptureError(errMsg)
+          if (timerRef.current) {
+            clearInterval(timerRef.current)
+            timerRef.current = null
+          }
           return false
         }
         toast.info("Crawl engine started in background")
         return true
-      } catch (err: any) {
-        toast.error(`Error: ${err.message}`)
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err)
+        toast.error(`Error: ${errMsg}`)
         setIsCapturing(false)
         capturingRef.current = false
-        setCaptureError(err.message)
-        if (timerRef.current) clearInterval(timerRef.current)
+        setCaptureError(errMsg)
+        if (timerRef.current) {
+          clearInterval(timerRef.current)
+          timerRef.current = null
+        }
         return false
       }
     },
@@ -212,7 +240,10 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
     } catch {
       // Ignore
     }
-    if (timerRef.current) clearInterval(timerRef.current)
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
   }, [])
 
   const forceReset = useCallback(async () => {
@@ -235,12 +266,16 @@ export function useCaptureStream(options: UseCaptureStreamOptions) {
         setCaptureError(null)
         setIsCapturing(false)
         capturingRef.current = false
-        if (timerRef.current) clearInterval(timerRef.current)
+        if (timerRef.current) {
+          clearInterval(timerRef.current)
+          timerRef.current = null
+        }
       } else {
         toast.error("Failed to reset capture state.")
       }
-    } catch (err: any) {
-      toast.error(`Error resetting: ${err.message}`)
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      toast.error(`Error resetting: ${errMsg}`)
     }
   }, [])
 

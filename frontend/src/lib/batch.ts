@@ -68,8 +68,10 @@ export class BatchController {
     const isCancelled = opts.isCancelled ?? (() => false)
     const onEvent = opts.onEvent
 
+    const cleanUrls = urls.map((u) => u.trim()).filter(Boolean)
+
     const outcome: BatchOutcome = {
-      total: urls.length,
+      total: cleanUrls.length,
       completed: 0,
       failed: 0,
       cancelled: false,
@@ -82,15 +84,14 @@ export class BatchController {
       onEvent?.({ kind, url, index, result })
     }
 
-    for (let i = 0; i < urls.length; i++) {
+    for (let i = 0; i < cleanUrls.length; i++) {
       if (isCancelled()) {
         outcome.cancelled = true
         outcome.stoppedEarly = true
         break
       }
 
-      const url = urls[i].trim()
-      if (!url) continue
+      const url = cleanUrls[i]
 
       emit('started', url, i)
 

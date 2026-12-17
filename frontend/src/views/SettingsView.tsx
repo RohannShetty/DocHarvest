@@ -167,7 +167,7 @@ export const SettingsView: React.FC = () => {
     setSaving(true)
     try {
       const payload = {
-        workers: toNumber(form.workers, "Workers", 5),
+        workers: toNumber(form.workers, "Workers", 8),
         timeout: toNumber(form.timeout, "Timeout", 20),
         max_pages: toNumber(form.max_pages, "Max pages", 0),
         retry_attempts: toNumber(form.retry_attempts, "Retry attempts", 3),

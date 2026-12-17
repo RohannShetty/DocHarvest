@@ -14,6 +14,7 @@ import {
   Search, 
   GitCompare, 
   FileUp, 
+  BookOpen,
   Activity, 
   FolderOpen,
   Sparkles,
@@ -31,6 +32,7 @@ const KEYBINDINGS = {
   "Switch to Search Studio (tab 3)": "3",
   "Switch to Snapshot Diff (tab 4)": "4",
   "Switch to Export Studio (tab 5)": "5",
+  "Switch to Documentation (tab 6)": "6",
 } as const;
 
 
@@ -125,6 +127,16 @@ export const CommandMenu: React.FC<CommandMenuProps> = ({
           </CommandItem>
           <CommandItem
             onSelect={() => {
+              onSelectTab("docs")
+              onOpenChange(false)
+            }}
+          >
+            <BookOpen className="mr-2 h-4 w-4 text-muted-foreground" />
+            <span>Documentation</span>
+            <CommandShortcut>6</CommandShortcut>
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
               onSelectTab("diagnostics")
               onOpenChange(false)
             }}
@@ -157,7 +169,7 @@ export const CommandMenu: React.FC<CommandMenuProps> = ({
               >
                 <Sparkles className="mr-2 h-4 w-4 text-muted-foreground" />
                 <span className="font-mono text-xs">{item.domain}</span>
-                <span className="ml-2 text-xs text-muted-foreground">({item.pages || item.page_count || 0} pages)</span>
+                <span className="ml-2 text-xs text-muted-foreground">({item.pages ?? item.pages_count ?? 0} pages)</span>
                 <CommandShortcut>Open Reader</CommandShortcut>
               </CommandItem>
             ))}
@@ -175,7 +187,7 @@ export const CommandMenu: React.FC<CommandMenuProps> = ({
             }}
           >
             <FolderOpen className="mr-2 h-4 w-4 text-primary" />
-            <span>Open Library Storage Folder in Explorer</span>
+            <span>Open Library Storage Folder</span>
           </CommandItem>
 
           {onOpenAbout && (

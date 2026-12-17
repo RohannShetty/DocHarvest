@@ -134,4 +134,29 @@ describe("BatchController Transitions", () => {
     assert.equal(outcome.cancelled, true)
     assert.equal(outcome.stoppedEarly, true)
   })
+
+  it("emits started events only for non-blank trimmed URLs with accurate total", async () => {
+    const controller = new BatchController()
+    const events: string[] = []
+    const driver: BatchDriver = {
+      start: async () => {
+        queueMicrotask(() => controller.markComplete({ success: true }))
+        return { success: true }
+      },
+      cancel: async () => {},
+    }
+
+    const outcome = await controller.run(["  https://a.com  ", "   ", "https://b.com"], driver, {
+      onEvent: (e) => events.push(`${e.kind}:${e.index}:${e.url}`),
+    })
+
+    assert.equal(outcome.total, 2)
+    assert.equal(outcome.completed, 2)
+    assert.deepEqual(events, [
+      "started:0:https://a.com",
+      "completed:0:https://a.com",
+      "started:1:https://b.com",
+      "completed:1:https://b.com",
+    ])
+  })
 })

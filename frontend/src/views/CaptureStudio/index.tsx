@@ -31,30 +31,37 @@ export const CaptureStudio: React.FC<CaptureStudioProps> = ({
 
   const config = useCaptureConfig()
 
-  // One shared BatchController: useCaptureStream forwards window.onCaptureDone
-  // completions into it (markComplete) so each batch item finishes promptly,
-  // and useBatchQueue drives it. This replaces wiring `undefined` from the
-  // stream, which made every batch item stall for the full 10-minute timeout.
+  // One shared BatchController + batchRunningRef: useCaptureStream forwards
+  // window.onCaptureDone completions into it (markComplete) synchronously when
+  // batchRunningRef.current is true, without tearing down listeners per render.
   const batchControllerRef = useRef<BatchController>(new BatchController())
+  const batchRunningRef = useRef<boolean>(false)
 
   const stream = useCaptureStream({
     onCaptureCompleted,
     batchControllerRef,
-    isBatchRunning: () => batch.batchRunning,
+    batchRunningRef,
   })
+
+  const { setTelemetry, clearLogs, setIsCapturing, setIsComplete, setLastDomain, appendLog } = stream
+
+  const handleResetTelemetry = useCallback(() => {
+    setTelemetry({ elapsedSec: 0, discovered: 0, downloaded: 0, failed: 0, progressPct: 0 })
+  }, [setTelemetry])
 
   const batch = useBatchQueue({
     onCaptureCompleted,
-    onAppendLog: stream.appendLog,
-    onClearLogs: stream.clearLogs,
-    onSetIsCapturing: stream.setIsCapturing,
-    onSetIsComplete: stream.setIsComplete,
-    onSetLastDomain: stream.setLastDomain,
-    onResetTelemetry: () =>
-      stream.setTelemetry({ elapsedSec: 0, discovered: 0, downloaded: 0, failed: 0, progressPct: 0 }),
+    onAppendLog: appendLog,
+    onClearLogs: clearLogs,
+    onSetIsCapturing: setIsCapturing,
+    onSetIsComplete: setIsComplete,
+    onSetLastDomain: setLastDomain,
+    onResetTelemetry: handleResetTelemetry,
+    onSetTelemetry: setTelemetry,
     capturingRef: stream.capturingRef,
     timerRef: stream.timerRef,
     batchControllerRef,
+    batchRunningRef,
   })
 
   const handleRunBatch = useCallback(() => {

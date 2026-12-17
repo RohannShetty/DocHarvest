@@ -39,3 +39,33 @@ export function classifyDiffLine(line: string): DiffLineKind {
   if (line.startsWith("-") && !line.startsWith("---")) return "del"
   return "context"
 }
+
+/**
+ * Derive a canonical domain (preserving explicit non-default `:port`,
+ * stripping only a single leading `www.`) from a URL or host string.
+ */
+export function canonicalDomainFromUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ""
+  const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`
+  try {
+    const parsed = new URL(withScheme)
+    if (parsed.host) {
+      return parsed.host
+        .toLowerCase()
+        .replace(/^www\./, "")
+        .replace(/:(?:80|443)$/, "")
+    }
+  } catch {
+    // Fall back to string authority extraction below
+  }
+  const withoutScheme = trimmed.replace(/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//, "")
+  const authority = withoutScheme.split(/[/?#]/)[0] ?? ""
+  if (!authority) return trimmed
+  return authority
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/:(?:80|443)$/, "")
+}

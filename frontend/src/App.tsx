@@ -107,23 +107,24 @@ export function App() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName) || (e.target as HTMLElement)?.isContentEditable
+      const key = e.key.toLowerCase()
 
       // Universal Command Palette (Ctrl+K / Cmd+K)
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+      if (key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         setCmdMenuOpen((open) => !open)
         return
       }
 
       // Toggle Theme (Ctrl+T / Cmd+T)
-      if (e.key === "t" && (e.metaKey || e.ctrlKey)) {
+      if (key === "t" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         handleToggleTheme()
         return
       }
 
       // Refresh Library (Shift+Ctrl+R / Shift+Cmd+R)
-      if (e.key === "r" && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+      if (key === "r" && (e.metaKey || e.ctrlKey) && e.shiftKey) {
         e.preventDefault()
         void refreshLibrary()
         return
@@ -210,7 +211,12 @@ export function App() {
           />
         )}
         {activeTab === "diff" && (
-          <DiffView library={library} selectedDomain={diffDomain} onOpenDocReader={setReaderDomain} />
+          <DiffView
+            library={library}
+            selectedDomain={diffDomain}
+            theme={theme}
+            onOpenDocReader={setReaderDomain}
+          />
         )}
         {activeTab === "export" && (
           <ExportView library={library} selectedDomain={exportDomain} />

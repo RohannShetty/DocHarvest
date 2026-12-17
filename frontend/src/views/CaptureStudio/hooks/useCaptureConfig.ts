@@ -1,14 +1,8 @@
-import { useState, useEffect, useCallback } from "react"
-import { pyApi } from "@/lib/bridge"
+import { useState, useEffect, useCallback, useRef } from "react"
+import { pyApi, CaptureOptionsPayload, LockStatusResponse } from "@/lib/bridge"
 import { toggleVersionSelection } from "@/lib/flow"
 
-export interface LockStatus {
-  success?: boolean
-  has_active_locks?: boolean
-  domain_locked?: boolean
-  active_locks?: Array<{ domain: string; pid?: number; created_at?: string }>
-  [key: string]: unknown
-}
+export type LockStatus = LockStatusResponse
 
 export function useCaptureConfig() {
   const [url, setUrl] = useState<string>("")
@@ -27,6 +21,12 @@ export function useCaptureConfig() {
 
   // Locks
   const [lockStatus, setLockStatus] = useState<LockStatus | null>(null)
+  const urlRef = useRef<string>(url)
+  useEffect(() => {
+    urlRef.current = url
+  }, [url])
+  const lockSeqRef = useRef<number>(0)
+  const detectSeqRef = useRef<number>(0)
 
   // Initialize from the shared backend capture defaults (utils/config
   // CAPTURE_DEFAULTS) so the GUI, CLI, and TUI start from identical values.
@@ -41,6 +41,23 @@ export function useCaptureConfig() {
         const values = res.values || {}
         if (typeof values.workers === "number" && values.workers > 0) {
           setWorkers(values.workers)
+        }
+        if (typeof values.max_pages === "number" && values.max_pages > 0) {
+          setMaxPages(values.max_pages)
+        }
+        if (Array.isArray(values.path_scope) && values.path_scope.length > 0) {
+          setPathScope(
+            values.path_scope.map((s) => String(s).trim()).filter(Boolean).join(", ")
+          )
+        } else if (typeof values.path_scope === "string" && values.path_scope.trim()) {
+          setPathScope(values.path_scope.trim())
+        }
+        if (Array.isArray(values.exclude_paths) && values.exclude_paths.length > 0) {
+          setExcludePaths(
+            values.exclude_paths.map((s) => String(s).trim()).filter(Boolean).join(", ")
+          )
+        } else if (typeof values.exclude_paths === "string" && values.exclude_paths.trim()) {
+          setExcludePaths(values.exclude_paths.trim())
         }
         if (typeof values.render === "boolean") {
           setRenderSpa(values.render)
@@ -64,36 +81,50 @@ export function useCaptureConfig() {
   }, [])
 
   const refreshLockStatus = useCallback(async (targetDomain?: string) => {
+    const seq = ++lockSeqRef.current
     try {
-      const res = await pyApi.getLockStatus(targetDomain || url)
-      if (res && res.success) {
+      const target = targetDomain ?? urlRef.current
+      const res = await pyApi.getLockStatus(target || undefined)
+      if (seq === lockSeqRef.current && res && res.success) {
         setLockStatus(res)
       }
     } catch {
       // Ignore background lock status fetch errors
     }
-  }, [url])
+  }, [])
 
   useEffect(() => {
     void refreshLockStatus()
   }, [refreshLockStatus])
 
-  // Debounced URL detection
+  // Debounced URL detection, lock refresh, and sequence guard against stale replies.
   useEffect(() => {
+    let cancelled = false
     const trimmed = url.trim()
     if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      detectSeqRef.current += 1
+      setDetecting(false)
       setDetectedProvider(null)
       setDetectedVersions([])
       setSelectedVersions([])
-      return
+      const lockTimer = setTimeout(() => {
+        if (!cancelled) {
+          void refreshLockStatus("")
+        }
+      }, 350)
+      return () => {
+        cancelled = true
+        clearTimeout(lockTimer)
+      }
     }
 
-    void refreshLockStatus(trimmed)
-
     const timer = setTimeout(async () => {
+      void refreshLockStatus(trimmed)
+      const seq = ++detectSeqRef.current
       setDetecting(true)
       try {
         const res = await pyApi.detect(trimmed)
+        if (cancelled || seq !== detectSeqRef.current) return
         if (res.success || res.detected) {
           setDetectedProvider(res.provider || "generic")
           const versions = Array.isArray(res.site_versions) ? res.site_versions : []
@@ -101,24 +132,33 @@ export function useCaptureConfig() {
           setSelectedVersions(versions)
         } else {
           setDetectedProvider(null)
+          setDetectedVersions([])
+          setSelectedVersions([])
         }
       } catch {
+        if (cancelled || seq !== detectSeqRef.current) return
         setDetectedProvider(null)
       } finally {
-        setDetecting(false)
+        if (!cancelled && seq === detectSeqRef.current) {
+          setDetecting(false)
+        }
       }
     }, 350)
 
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [url, refreshLockStatus])
 
   const handleToggleVersion = useCallback((version: string) => {
     setSelectedVersions((prev) => toggleVersionSelection(prev, version))
   }, [])
 
-  const getApiOptions = useCallback(() => {
+  const getApiOptions = useCallback((): CaptureOptionsPayload => {
+    const parsedMax = maxPages !== "" ? parseInt(String(maxPages), 10) : NaN
     return {
-      max_pages: maxPages ? parseInt(String(maxPages), 10) : null,
+      max_pages: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : null,
       workers: workers || 8,
       path_scope: pathScope.trim() || null,
       exclude_paths: excludePaths.trim() || null,

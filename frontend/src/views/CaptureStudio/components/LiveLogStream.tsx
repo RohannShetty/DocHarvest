@@ -53,12 +53,15 @@ export const LiveLogStream: React.FC<LiveLogStreamProps> = ({
     overscan: 10,
   })
 
-  // Auto-scroll on new entries if enabled
+  const lastLogId = filteredLogs[filteredLogs.length - 1]?.id
+
+  // Auto-scroll on new entries if enabled (track lastLogId so scrolling keeps
+  // working once the 5,000-entry ring buffer is saturated and length stays 5000).
   useEffect(() => {
     if (autoScroll) {
       scrollToEnd()
     }
-  }, [filteredLogs.length, autoScroll, scrollToEnd])
+  }, [filteredLogs.length, lastLogId, autoScroll, scrollToEnd])
 
   const handleCopyLogs = async () => {
     const text = filteredLogs

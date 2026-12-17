@@ -22,6 +22,16 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { formatBytes } from "@/lib/utils"
 import { computeSelectAll } from "@/lib/flow"
@@ -38,6 +48,10 @@ interface LibraryViewProps {
 }
 
 type SortField = "date" | "pages" | "name" | "size"
+type PendingDelete =
+  | { kind: "single"; domain: string }
+  | { kind: "batch"; domains: string[] }
+  | null
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   library,
@@ -55,6 +69,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Batch multi-select state
   const [selectedDomains, setSelectedDomains] = useState<string[]>([])
   const [isBatchMode, setIsBatchMode] = useState<boolean>(false)
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null)
+  const [isDeleting, setIsDeleting] = useState<boolean>(false)
 
   const filteredAndSorted = useMemo(() => {
     const q = filter.toLowerCase().trim()
@@ -115,32 +131,67 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   }
 
-  const handleDelete = async (domain: string) => {
-    if (confirm(`Are you sure you want to delete ${domain} from your local library?`)) {
-      try {
-        await pyApi.deleteDomain(domain)
-        toast.success(`Removed ${domain} from library`)
-        onRefresh()
-      } catch (err: any) {
-        toast.error(`Delete failed: ${err.message}`)
-      }
-    }
+  const handleDelete = (domain: string) => {
+    setPendingDelete({ kind: "single", domain })
   }
 
-  const handleBatchDelete = async () => {
+  const handleBatchDelete = () => {
     if (selectedDomains.length === 0) return
-    if (confirm(`Are you sure you want to delete ${selectedDomains.length} documentation sets from your library?`)) {
-      for (const d of selectedDomains) {
+    setPendingDelete({ kind: "batch", domains: [...selectedDomains] })
+  }
+
+  const executePendingDelete = async () => {
+    if (!pendingDelete) return
+    setIsDeleting(true)
+    try {
+      if (pendingDelete.kind === "single") {
+        const res = await pyApi.deleteDomain(pendingDelete.domain)
+        if (res.success === false) {
+          toast.error(`Delete failed: ${res.error || "Unknown error"}`)
+          return
+        }
+        toast.success(`Removed ${pendingDelete.domain} from library`)
+        onRefresh()
+        return
+      }
+
+      let succeeded = 0
+      let failed = 0
+      const failedDomains: string[] = []
+      for (const domain of pendingDelete.domains) {
         try {
-          await pyApi.deleteDomain(d)
+          const res = await pyApi.deleteDomain(domain)
+          if (res.success === false) {
+            failed += 1
+            failedDomains.push(domain)
+          } else {
+            succeeded += 1
+          }
         } catch {
-          // continue
+          failed += 1
+          failedDomains.push(domain)
         }
       }
-      toast.success(`Deleted ${selectedDomains.length} documentation sets`)
-      setSelectedDomains([])
-      setIsBatchMode(false)
-      onRefresh()
+
+      if (succeeded > 0 && failed === 0) {
+        toast.success(`Deleted ${succeeded} documentation set${succeeded === 1 ? "" : "s"}`)
+        setSelectedDomains([])
+        setIsBatchMode(false)
+      } else if (succeeded > 0 && failed > 0) {
+        toast.warning(`Deleted ${succeeded} documentation set${succeeded === 1 ? "" : "s"}; ${failed} failed`)
+        setSelectedDomains(failedDomains)
+      } else {
+        toast.error(`Failed to delete ${failed} documentation set${failed === 1 ? "" : "s"}`)
+      }
+      if (succeeded > 0) {
+        onRefresh()
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error(`Delete failed: ${msg}`)
+    } finally {
+      setIsDeleting(false)
+      setPendingDelete(null)
     }
   }
 
@@ -159,7 +210,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const handleOpenFolder = (folderPath?: string) => {
     if (folderPath) {
       pyApi.openFolder(folderPath)
-      toast.info("Opened documentation folder in Explorer")
+      toast.info("Opened documentation folder")
     }
   }
 
@@ -461,7 +512,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         size="icon"
                         onClick={() => handleOpenFolder(folderPath)}
                         className="h-8 w-8 text-muted-foreground hover:text-foreground border-border interactive-scale"
-                        title="Open in Windows Explorer"
+                        title="Open documentation folder"
                       >
                         <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </Button>
@@ -483,6 +534,45 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           })}
         </div>
       )}
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setPendingDelete(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingDelete?.kind === "batch"
+                ? "Delete Selected Documentation Sets"
+                : "Delete Documentation Set"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete?.kind === "batch"
+                ? `Are you sure you want to delete ${pendingDelete.domains.length} documentation set${pendingDelete.domains.length === 1 ? "" : "s"} from your library?`
+                : pendingDelete?.kind === "single"
+                ? `Are you sure you want to delete ${pendingDelete.domain} from your local library?`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeleting}
+              onClick={(e) => {
+                e.preventDefault()
+                void executePendingDelete()
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
