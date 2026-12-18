@@ -16,13 +16,21 @@ permissions:
 
 jobs:
   build-binaries:
-    name: Build Binary (${{ matrix.os }})
+    name: Build Binary (${{ matrix.artifact_os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        include:
+          - runner: windows-latest
+            artifact_os: windows-latest
+          - runner: ubuntu-latest
+            artifact_os: ubuntu-latest
+          # macos-latest routes to capacity-constrained arm64 runners; macos-15-intel
+          # uses the standard Intel pool while preserving the docharvest-macos-latest asset name.
+          - runner: macos-15-intel
+            artifact_os: macos-latest
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - name: Checkout Source
@@ -62,7 +70,7 @@ jobs:
       - name: Stage per-OS artifact
         shell: python
         env:
-          OS_TAG: ${{ matrix.os }}
+          OS_TAG: ${{ matrix.artifact_os }}
         run: |
           import glob, os, shutil
 
@@ -82,7 +90,7 @@ jobs:
       - name: Upload Binary Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: binary-${{ matrix.os }}
+          name: binary-${{ matrix.artifact_os }}
           path: |
             docharvest-*
           if-no-files-found: error
