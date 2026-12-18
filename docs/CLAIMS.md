@@ -3,7 +3,7 @@
 Every factual claim the showcase or README makes must appear here with the command, file
 or test that verified it. Benchmark measurements were recorded 2026-11-13 at tag v11.5.1
 (commit `9ab8d45`) and identity, contract, and discrepancy statuses were synchronized for
-**v11.6.1**. Where a doc disagreed with the code, the code wins and the resolution is
+**v11.7.0**. Where a doc disagreed with the code, the code wins and the resolution is
 recorded under **Discrepancies**.
 
 Reproduce with the repo virtualenv (`.venv/Scripts/python.exe`) and
@@ -15,8 +15,8 @@ land, never the product behaviour.
 
 | Claim | Verified by | Result | Date |
 |---|---|---|---|
-| Version is 11.6.1 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.6.1` (`tests/test_version_drift.py` enforces sync) | 2026-12-17 |
-| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.6.1 (package: docharvest)` | 2026-12-17 |
+| Version is 11.7.0 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.7.0` (`tests/test_version_drift.py` enforces sync) | 2026-12-17 |
+| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.7.0 (package: docharvest)` | 2026-12-17 |
 | Editable install points at this checkout | `.venv/Scripts/python.exe -c "import docharvest; print(docharvest.__file__)"` | `D:\gd-new\src\docharvest\__init__.py` | 2026-11-13 |
 | Historical v11.5.1 release binaries | `gh release view v11.5.1` | `docharvest-windows-latest.exe` 45,621,657 B, `docharvest-ubuntu-latest` 64,385,768 B, `docharvest-macos-latest` 42,582,992 B, `SHA256SUMS.txt` 277 B; published 2026-11-13T17:39:21Z | 2026-11-13 |
 | `uvx docharvest` works | not verified | **UNVERIFIED** — the sandbox denies the uv cache and `uv tools` lock (`EPERM`); no claim may be made | 2026-11-13 |
@@ -198,8 +198,8 @@ writing to `~/.docharvest`.
    token-reduction multiple. Enforced by `tests/test_readme_contract.py`.
 2. **README client count & resource templates — RESOLVED / CLARIFIED:** The MCP sentence now
    says `2 resource templates and 2 prompts`. `src/docharvest/installers.py:_CLIENTS`
-   registers **30** client specs (`README.md` heading cites `29 Clients` while detailing
-   **14** client config snippets, matching `docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`).
+   registers **30** client specs (`README.md` heading cites `14 Documented · 30 via docharvest init`
+   while detailing **14** client config snippets, matching `docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`).
 3. **`docs/SEO_GUIDE.md` §3 metrics — RESOLVED:** Carries the measured `470 pages in 76.4s`
    capture, `reductionPct: 0` / no token-reduction claim, and unverified raw-page noise wording.
 4. **`docs/SEO_GUIDE.md` §3 client counts & §7 stale metric strip — RESOLVED (WP-D1):**

@@ -33,12 +33,12 @@ export const PRODUCT_FACTS = {
 
 export const STATS = {
   // ── Generated from a real pytest run (do not hand-edit) ──────────────
-  testsCollected: 1045,
-  testsPassing: 1044,
+  testsCollected: 1107,
+  testsPassing: 1107,
   testsFailing: 0,
-  testsSkipped: 1,
-  suiteSeconds: 163.35,
-  statsUpdated: '2026-12-01',
+  testsSkipped: 0,
+  suiteSeconds: 160.73,
+  statsUpdated: '2026-12-18',
 
   // ── Reference capture (docs/SEO_GUIDE.md §3) ─────────────────────────
   pagesCaptured: 470,

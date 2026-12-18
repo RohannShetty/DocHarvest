@@ -460,8 +460,8 @@ export const pyApi = {
     if (window.pywebview?.api?.get_system_info) return await window.pywebview.api.get_system_info()
     return {
       name: 'DocHarvest',
-      version: '11.6.1',
-      engine: 'DocHarvest Engine v11.6.1 (AST + FastMCP v2 + fpdf2)',
+      version: '11.7.0',
+      engine: 'DocHarvest Engine v11.7.0 (AST + FastMCP v2 + fpdf2)',
       platform: 'win32',
       library_dir: '~/.docharvest/docs'
     }

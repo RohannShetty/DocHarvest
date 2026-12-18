@@ -12,10 +12,10 @@
 |---:|---:|---:|
 | full OpenAlgo capture, 2026-11-13 | local output | pages/, book.md, llms.txt, llms-full.txt, PDF |
 
-[![Version: 11.6.1](https://img.shields.io/badge/version-11.6.1-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
+[![Version: 11.7.0](https://img.shields.io/badge/version-11.7.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1044 passing](https://img.shields.io/badge/tests-1044%20passing%20(2026--12--01)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Tests: 1107 passing](https://img.shields.io/badge/tests-1107%20passing%20(2026--12--18)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash
@@ -369,7 +369,7 @@ Tool profiles are documented in [`docs/TOOL_PROFILES.md`](docs/TOOL_PROFILES.md)
 
 ---
 
-### Zero-Setup MCP Configuration Snippets (29 Clients)
+### Zero-Setup MCP Configuration Snippets (14 Documented · 30 via `docharvest init`)
 
 #### 1. Claude Code
 ```bash

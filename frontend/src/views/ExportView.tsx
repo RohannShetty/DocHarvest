@@ -267,7 +267,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
                   size="sm"
                   onClick={() => {
                     pyApi.openFolder(lastExport.path)
-                    toast.info("Opening folder in Explorer...")
+                    toast.info("Opening documentation folder...")
                   }}
                   className="text-xs h-8 px-3 border-border bg-background/80 interactive-scale"
                 >
