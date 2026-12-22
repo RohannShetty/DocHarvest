@@ -12,10 +12,10 @@
 |---:|---:|---:|
 | full OpenAlgo capture, 2026-11-13 | local output | pages/, book.md, llms.txt, llms-full.txt, PDF |
 
-[![Version: 11.7.0](https://img.shields.io/badge/version-11.7.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
+[![Version: 11.8.0](https://img.shields.io/badge/version-11.8.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1107 passing](https://img.shields.io/badge/tests-1107%20passing%20(2026--12--18)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Tests: 1132 passing](https://img.shields.io/badge/tests-1132%20passing%20(2026--12--22)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash
@@ -598,9 +598,9 @@ print(f"Manifest:  {result.manifest_file}")
 
 ## 🧪 Test Suite & Quality Benchmarks
 
-DocHarvest is continuously tested across Windows, Linux, and macOS:
+DocHarvest runs its Python CI matrix on Windows and Linux (Python 3.10–3.13). macOS is a release-build target:
 
-- **The full suite is green** (badge above, dated): engine discovery, BFS crawling, provider extraction, storage safety, DocGraph semantic search, MCP v2 tools, the desktop GUI bridge, and the showcase's own content contracts. Reproduce with `uv run pytest`.
+- **The recorded CI suite has no failures** (dated badge above; skipped tests are tracked separately): engine discovery, BFS crawling, provider extraction, storage safety, DocGraph semantic search, MCP v2 tools, the desktop GUI bridge, and the showcase's own content contracts. Reproduce with `uv run pytest`.
 - **Numbers nobody regenerates go stale, so these are generated.** `docs/lib/stats.ts` feeds the showcase, and `node docs/scripts/sync-stats.mjs --run` is the only supported way to change them — the site, this file and the real suite are kept in step, and a run with failures is published as failures rather than rounded away.
 - **Coverage**: `uv run pytest --cov=docharvest` (see the CI job for the current figure).
 - **Windows CRLF Safe**: All link and boilerplate stripping routines are cross-platform normalized against Windows CRLF and Unix LF linebreaks.

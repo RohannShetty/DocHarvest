@@ -3,7 +3,7 @@
 Every factual claim the showcase or README makes must appear here with the command, file
 or test that verified it. Benchmark measurements were recorded 2026-11-13 at tag v11.5.1
 (commit `9ab8d45`) and identity, contract, and discrepancy statuses were synchronized for
-**v11.7.0**. Where a doc disagreed with the code, the code wins and the resolution is
+**v11.8.0** (historical measurements retain their original dates). Where a doc disagreed with the code, the code wins and the resolution is
 recorded under **Discrepancies**.
 
 Reproduce with the repo virtualenv (`.venv/Scripts/python.exe`) and
@@ -15,8 +15,8 @@ land, never the product behaviour.
 
 | Claim | Verified by | Result | Date |
 |---|---|---|---|
-| Version is 11.7.0 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.7.0` (`tests/test_version_drift.py` enforces sync) | 2026-12-17 |
-| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.7.0 (package: docharvest)` | 2026-12-17 |
+| Version is 11.8.0 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.8.0` (`tests/test_version_drift.py` enforces sync) | 2026-12-22 |
+| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.8.0 (package: docharvest)` | 2026-12-22 |
 | Editable install points at this checkout | `.venv/Scripts/python.exe -c "import docharvest; print(docharvest.__file__)"` | `D:\gd-new\src\docharvest\__init__.py` | 2026-11-13 |
 | Historical v11.5.1 release binaries | `gh release view v11.5.1` | `docharvest-windows-latest.exe` 45,621,657 B, `docharvest-ubuntu-latest` 64,385,768 B, `docharvest-macos-latest` 42,582,992 B, `SHA256SUMS.txt` 277 B; published 2026-11-13T17:39:21Z | 2026-11-13 |
 | `uvx docharvest` works | not verified | **UNVERIFIED** — the sandbox denies the uv cache and `uv tools` lock (`EPERM`); no claim may be made | 2026-11-13 |
@@ -131,7 +131,7 @@ unverified in this environment; only the browser mode was confirmed.
 - `docharvest skill list` reports exactly **1 bundled skill**: `docharvest` ->
   `src/docharvest/skills/docharvest/SKILL.md`.
 - `src/docharvest/installers.py` exposes **41 selectable init route IDs** via `client_names()`: 30 existing routes and 11 additions. Automatic writers, client commands, and manual routes are separate modes; this is not a live verification count.
-- The README skill matrix documents **17 skill directories** across 17 named environments.
+- The README skill matrix documents **17 skill directories** across 17 named environments. The canonical catalog contains 108 client/surface records and one shared skill-path entry; discovery is not live verification.
 - The README and showcase (`docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`) document **14 client configs** (`STATS.harnesses = 14`).
 - `init --client` and `setup --client` accept different sets; `init` covers 41 route IDs, and `setup` accepts a short list (claude-code, claude-desktop, cursor, vscode, windsurf,
   auto).
