@@ -1,9 +1,9 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from '../data/mcpTools';
-import { DOC_FRAMEWORKS, DOC_HARVEST_CLIENTS } from '../data/showcaseData';
+import { DOC_FRAMEWORKS } from '../data/showcaseData';
 import { LLMS_URL, SITE_ORIGIN } from '../lib/site';
-import { PRODUCT_FACTS, STATS } from '../lib/stats';
+import { PRODUCT_FACTS } from '../lib/stats';
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
@@ -14,7 +14,7 @@ const GUIDE_CARDS = [
     title: 'MCP server reference',
     meta: `${MCP_TOOLS.length} tools · ${MCP_RESOURCES.length} resource templates · ${MCP_PROMPTS.length} prompts`,
     summary:
-      'Complete parameter and return reference for the default full profile and the 5-tool minimal profile, plus stdio config for 14 documented clients.',
+      'Complete parameter and return reference for the default full profile and the 5-tool minimal profile, plus client-specific stdio configuration guidance.',
   },
   {
     href: '/platforms/',
@@ -29,15 +29,22 @@ const GUIDE_CARDS = [
     title: 'Output contract & exports',
     meta: `pages/ · ${PRODUCT_FACTS.localBookFile} · llms.txt · llms-full.txt · search.db`,
     summary:
-      'Every emitted file on disk, the 5 pinned YAML frontmatter fields, SQLite FTS5 indexing, semver snapshots, RAG JSONL, and pure-Python PDFs.',
+      'Every emitted file on disk, the 5 pinned YAML frontmatter fields, SQLite FTS5 indexing, semver snapshots, and optional RAG JSONL and PDF exports.',
   },
   {
     href: '/compare/',
     code: 'Guide 04',
     title: 'Local compiler vs cloud reader APIs',
-    meta: `MIT · $0 · ${STATS.harnesses} client configs · ${STATS.agentsShipped} skill paths`,
+    meta: 'MIT · Local storage · Source-linked capture',
     summary:
       'Side-by-side comparison of local ownership, deterministic SHA-256 provenance, retrieval benchmarks, and honest scope boundaries.',
+  },
+  {
+    href: '/compatibility/',
+    code: 'Guide 05',
+    title: 'Coding agent compatibility',
+    meta: 'Installer routes · Manual references · Evidence',
+    summary: 'Find your coding client and check configuration formats, skill paths and verification status before connecting.',
   },
 ] as const;
 
@@ -102,7 +109,7 @@ export function GuidesBand() {
         </div>
 
         <p className="sheet-label mt-5 text-ink-3">
-          {DOC_HARVEST_CLIENTS.length} documented clients · {DOC_FRAMEWORKS.length} dedicated readers ·{' '}
+          Client compatibility directory · {DOC_FRAMEWORKS.length} dedicated readers ·{' '}
           {MCP_TOOLS.length} FastMCP tools
         </p>
       </div>

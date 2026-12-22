@@ -1,4 +1,5 @@
-import React from "react"
+import React, { useRef } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { APP_VERSION } from "@/lib/version"
 import { 
   Sparkles, 
@@ -38,30 +39,44 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   onOpenChange,
   systemInfo
 }) => {
-  if (!open) return null
+  const returnFocus = useRef<HTMLElement | null>(null)
 
   const appVersion = systemInfo?.version || APP_VERSION
   const engineVersion = systemInfo?.engine || `DocHarvest Engine v${appVersion} (AST + FastMCP v2 + fpdf2)`
   const authorName = systemInfo?.author || "Rohan Shetty"
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 animate-in fade-in duration-200">
-      <div 
-        className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-background/80 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200" />
+        <Dialog.Content
+          aria-modal="true"
+          className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border/80 bg-card p-6 shadow-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
+          onOpenAutoFocus={() => {
+            returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            const trigger = returnFocus.current
+            if (trigger?.isConnected && trigger !== document.body && !trigger.closest('[role="dialog"]')) {
+              trigger.focus()
+            } else {
+              document.getElementById("desktop-main")?.focus()
+            }
+          }}
+        >
         {/* Ambient Top Glow */}
         <div className="absolute -top-24 -left-24 w-60 h-60 bg-primary/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -top-24 -right-24 w-60 h-60 bg-primary/15 rounded-full blur-3xl pointer-events-none" />
 
         {/* Close Button */}
-        <button
-          onClick={() => onOpenChange(false)}
+        <Dialog.Close
+          type="button"
           aria-label="Close About dialog"
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring transition-colors"
         >
           <X className="h-4 w-4" />
-        </button>
+        </Dialog.Close>
 
         {/* Header Branding */}
         <div className="flex items-center gap-4 mb-6">
@@ -71,16 +86,16 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-bold tracking-tight text-foreground font-mono">
+              <Dialog.Title className="text-2xl font-bold tracking-tight text-foreground font-mono">
                 DocHarvest
-              </h2>
+              </Dialog.Title>
               <Badge variant="outline" className="px-2 py-0.5 text-xs font-mono font-semibold bg-primary/10 text-primary border-primary/30">
                 v{appVersion}
               </Badge>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <Dialog.Description className="text-xs text-muted-foreground mt-0.5">
               Turn Any Documentation Site into LLM-Ready Markdown, Vector Context &amp; Offline Books
-            </p>
+            </Dialog.Description>
           </div>
         </div>
 
@@ -122,7 +137,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               <span>License &amp; Privacy</span>
             </div>
             <span className="font-mono text-xs font-semibold text-foreground truncate">
-              MIT License · 100% Local &amp; Private
+              MIT License · Local Storage
             </span>
           </div>
         </div>
@@ -139,7 +154,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           </div>
           <div className="flex items-center gap-2 text-foreground font-medium">
             <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Zero-Crash Domain Locks with Automatic Dead-Process PID Reclamation</span>
+            <span>Domain Locks with Automatic Dead-Process PID Reclamation</span>
           </div>
         </div>
 
@@ -182,15 +197,17 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             </a>
           </div>
 
-          <Button 
+          <Dialog.Close asChild>
+          <Button
             size="sm" 
-            onClick={() => onOpenChange(false)} 
             className="h-8 px-4 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm interactive-scale"
           >
             Got it
           </Button>
+          </Dialog.Close>
         </div>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

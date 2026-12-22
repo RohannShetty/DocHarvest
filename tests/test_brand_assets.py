@@ -6,7 +6,7 @@ asset (``scripts/build-brand-kit.mjs``):
 
     assets/logo.svg                        tile mark (README, avatars)
     assets/logo-icon.svg                   bare glyph
-    docs/app/icon.svg                      website favicon
+    docs/app/icon.svg                      standalone Field Guide favicon (website palette)
     docs/public/assets/*.svg               the website's copies
     docs/public/assets/social-preview.svg  the GitHub social card
     brand/brand-kit.svg                    the identity board
@@ -37,6 +37,7 @@ GENERATOR = REPO / "scripts" / "build-brand-kit.mjs"
 LOGO = REPO / "assets" / "logo.svg"
 LOGO_ICON = REPO / "assets" / "logo-icon.svg"
 FAVICON = REPO / "docs" / "app" / "icon.svg"
+FIELD_GUIDE_CSS = REPO / "docs" / "app" / "field-guide-tokens.css"
 PUBLIC = REPO / "docs" / "public" / "assets"
 SOCIAL = PUBLIC / "social-preview.svg"
 BRAND_KIT = REPO / "brand" / "brand-kit.svg"
@@ -101,7 +102,7 @@ def test_assets_are_reproducible_from_the_tokens() -> None:
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", [LOGO, LOGO_ICON, FAVICON, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg"], ids=lambda p: str(p.relative_to(REPO)))
+@pytest.mark.parametrize("path", [LOGO, LOGO_ICON, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg"], ids=lambda p: str(p.relative_to(REPO)))
 def test_mark_uses_the_documented_geometry(path: Path) -> None:
     """The glyph in BRAND.md §3.2, not a redrawn approximation of it."""
     svg = read(path)
@@ -111,9 +112,18 @@ def test_mark_uses_the_documented_geometry(path: Path) -> None:
 
 
 def test_the_two_marks_are_identical_across_surfaces() -> None:
-    """One mark: the README's, the favicon's and the website's must be the same file."""
-    assert read(LOGO) == read(FAVICON) == read(PUBLIC / "logo.svg")
+    """Original product artwork remains identical in the README and archived web assets."""
+    assert read(LOGO) == read(PUBLIC / "logo.svg")
     assert read(LOGO_ICON) == read(PUBLIC / "logo-icon.svg")
+
+
+def test_field_guide_favicon_uses_its_own_paper_and_annotation_tokens() -> None:
+    css = read(FIELD_GUIDE_CSS).split(":root.dark", 1)[0]
+    field_guide_ink = re.search(r"--match:\s*(#[0-9A-Fa-f]{6})\s*;", css)
+    field_guide_paper = re.search(r"--bond:\s*(#[0-9A-Fa-f]{6})\s*;", css)
+    assert field_guide_ink and field_guide_paper
+    assert HEX_RE.findall(read(FAVICON)) == [field_guide_ink[1], field_guide_paper[1]]
+    assert read(FAVICON) != read(LOGO), "the standalone website must have its own favicon"
 
 
 def test_the_bare_glyph_has_no_tile() -> None:
@@ -130,7 +140,7 @@ def test_no_asset_uses_a_gradient(path: Path) -> None:
     assert "filter=" not in svg, f"{path.name} reintroduced a glow filter"
 
 
-@pytest.mark.parametrize("path", GENERATED_ASSETS, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [path for path in GENERATED_ASSETS if path != FAVICON], ids=lambda p: p.name)
 def test_no_asset_uses_a_colour_outside_the_palette(path: Path) -> None:
     tokens = load_tokens()
     allowed = {
@@ -239,18 +249,15 @@ def test_social_headline_clears_the_terminal_panel() -> None:
         )
 
 
-def test_documented_palettes_match_the_tokens() -> None:
-    """The website's direction contract must quote the palette that actually ships.
-
-    It restates the palette in prose inside the page markup, and it drifted from
-    brand/tokens.json before this guard existed.
-    """
-    dark = load_tokens()["primitives"]["dark"]
-    layout = (REPO / "docs" / "app" / "layout.tsx").read_text(encoding="utf-8")
-    for name in ("bond", "rule", "ink", "ink-2", "ink-3", "match"):
-        assert dark[name] in layout, (
-            f"the website's direction contract no longer quotes --{name} ({dark[name]})"
-        )
+def test_browser_chrome_matches_the_field_guide_backgrounds() -> None:
+    """The early paint script and browser chrome must match the website palette."""
+    css = read(FIELD_GUIDE_CSS)
+    light, dark = css.split(":root.dark", 1)
+    layout = read(REPO / "docs" / "app" / "layout.tsx")
+    for mode, colors in (("light", light), ("dark", dark)):
+        match = re.search(r"--bond:\s*(#[0-9A-Fa-f]{6})\s*;", colors)
+        assert match and match[1] in layout, f"{mode} browser chrome differs from the page"
+    assert "DOC HARVEST FIELD GUIDE" in layout
 
 
 def test_local_design_notes_match_the_tokens_when_present() -> None:

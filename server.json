@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.RohannShetty/docharvest",
   "title": "DocHarvest",
-  "description": "Compile any documentation site into local, searchable, source-cited Markdown your agent can read.",
+  "description": "Capture public technical docs into local, searchable, source-linked Markdown (best effort).",
   "version": "11.7.0",
   "websiteUrl": "https://rohannshetty.github.io/DocHarvest/",
   "repository": {

@@ -51,13 +51,13 @@ export function Hero({ onOpenInstallModal, indexData }: HeroProps) {
           <p className="sheet-label text-match">Local documentation capture</p>
 
           <h1 className="sheet-display mt-5 text-ink">
-            Turn any docs site into context your agent can use.
+            Capture public documentation your agent can use.
           </h1>
 
           <p className="sheet-body mt-6 max-w-[52ch] text-lg">
-            DocHarvest reads a documentation site and writes it to disk as Markdown: one file per
-            page, a combined book, an llms.txt manifest, and a searchable index. Everything happens
-            on your machine, and the files are yours to feed to an agent.
+            DocHarvest captures supported public documentation and writes Markdown to disk: one file per
+            page, a combined book, an llms.txt manifest, and a searchable index. The capture stays
+            on your machine, ready for offline reading and agent retrieval.
           </p>
 
           <div className="mt-8 border-y border-rule py-4">

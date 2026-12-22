@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
 
-import { SITE_ORIGIN } from "../lib/site";
+import { SITE_ORIGIN, PRIVATE_PREVIEW } from "../lib/site";
 import { STATS } from "../lib/stats";
 
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (PRIVATE_PREVIEW) return [];
   const lastModified = new Date(STATS.statsUpdated);
 
   return [
@@ -14,6 +15,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 1,
+    },
+    {
+      url: `${SITE_ORIGIN}compatibility/`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
     },
     {
       url: `${SITE_ORIGIN}mcp/`,

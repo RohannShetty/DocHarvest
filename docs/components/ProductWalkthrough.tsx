@@ -1,6 +1,5 @@
 import Image from 'next/image';
 import React from 'react';
-import { VERSION } from '../lib/version';
 import {
   CAPTURE_COMMAND,
   CAPTURE_TRANSCRIPT,
@@ -18,7 +17,7 @@ export function ProductWalkthrough() {
           <p className="sheet-label text-match">03 — In the app</p>
           <h2 className="sheet-head mt-4 text-ink">The capture, shown as it ran.</h2>
           <p className="sheet-body mt-4">
-            Real output from DocHarvest {VERSION} on 2026-11-13 alongside views of Capture Studio
+            Example capture recorded on 2026-11-13 alongside views of Capture Studio
             and the Document Library. Both the transcript and the emitted files are reproducible
             from the command shown.
           </p>

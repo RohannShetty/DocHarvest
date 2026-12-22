@@ -11,6 +11,7 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 const THEME_CHANGE_EVENT = 'docharvest:theme-change';
+let sessionTheme: Theme | null = null;
 
 function getStoredTheme(): Theme | null {
   try {
@@ -21,10 +22,11 @@ function getStoredTheme(): Theme | null {
   } catch {
     // Storage restricted or unavailable.
   }
-  return null;
+  return sessionTheme;
 }
 
 function setStoredTheme(next: Theme): void {
+  sessionTheme = next;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem('theme', next);
@@ -46,18 +48,18 @@ function subscribeToTheme(onChange: () => void): () => void {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useSyncExternalStore(
     subscribeToTheme,
-    () => getStoredTheme() ?? 'dark',
-    () => 'dark' as Theme,
+    () => getStoredTheme() ?? 'light',
+    () => 'light' as Theme,
   );
 
   useEffect(() => {
-    document.documentElement.classList.toggle('light', theme === 'light');
-    // color-scheme must follow the stored choice, not the OS preference: the
-    // site defaults to dark, so a light-OS visitor would otherwise get a dark
-    // page with light native controls.
+    document.documentElement.classList.toggle('dark', theme === 'dark');
     document
       .querySelector('meta[name="color-scheme"]')
       ?.setAttribute('content', theme);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#101A2B' : '#F7F2E7');
   }, [theme]);
 
   const toggleTheme = () => {

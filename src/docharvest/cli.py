@@ -584,7 +584,18 @@ def cmd_config(args) -> int:
 
 
 def cmd_init(args) -> int:
-    """Install the DocHarvest MCP server into a known client configuration."""
+    """Install the DocHarvest MCP server or read the compatibility catalog."""
+    if getattr(args, "catalog", False):
+        if getattr(args, "path", None) is not None or args.force or args.url or args.dry_run:
+            print("Error: --catalog is a standalone read-only mode.", file=sys.stderr)
+            return 2
+        import json
+
+        from .compatibility import load_registry
+
+        print(json.dumps(load_registry(), indent=2, ensure_ascii=False))
+        return 0
+
     from .installers import (
         InstallError,
         ServerSpec,
@@ -592,6 +603,7 @@ def cmd_init(args) -> int:
         build_deeplink,
         get_client,
         plan,
+        render_config,
     )
 
     try:
@@ -604,11 +616,14 @@ def cmd_init(args) -> int:
         if spec.remote and not client.supports_remote:
             raise ValueError(f"{client.name} does not support remote MCP registrations")
 
-        if client.family == "deeplink":
-            print(build_deeplink(client.deeplink_host or client.name, spec))
-            return 0
-        if client.family == "command":
-            print(client.command_hint or "Run: docharvest mcp")
+        if client.family in {"deeplink", "command", "manual"}:
+            if getattr(args, "path", None) is not None:
+                raise ValueError("This client uses a native setup recipe, not a configuration writer")
+            if client.family == "deeplink":
+                print(build_deeplink(client.deeplink_host or client.name, spec))
+            else:
+                print("Manual setup only; no commands executed or files written.")
+                print(client.command_hint or "Run: docharvest mcp")
             return 0
 
         prepared = plan(
@@ -619,11 +634,15 @@ def cmd_init(args) -> int:
             spec=spec,
         )
         if args.dry_run:
-            print(f"Would write: {prepared.path}")
-            print(prepared.rendered, end="")
+            print(f"{'Would write' if prepared.changed else 'Already configured'}: {prepared.path}")
+            if spec.remote:
+                print("Remote URL registration (URL omitted from preview).")
+            else:
+                print(render_config(client, ServerSpec()), end="")
+            print("Preview shows only the new registration; existing settings are omitted.")
             return 0
         apply(prepared)
-        print(f"Installed DocHarvest MCP config for {client.name}: {prepared.path}")
+        print(f"{'Installed' if prepared.changed else 'Already configured'} DocHarvest MCP config for {client.name}: {prepared.path}")
         print("Server command: docharvest mcp")
         return 0
     except (InstallError, OSError, ValueError) as exc:
@@ -638,7 +657,7 @@ def cmd_agent_init(args) -> int:
     a project/workspace path with write-by-default semantics, while ``setup``
     resolves the client's OS-specific user-level config file.
     """
-    from .installers import InstallError, apply, detect, plan
+    from .installers import InstallError, ServerSpec, apply, detect, get_client, plan, render_config
 
     if args.client == "auto":
         for client, path in detect().items():
@@ -652,13 +671,14 @@ def cmd_agent_init(args) -> int:
 
     try:
         prepared = plan(args.client, path=args.path, force=args.force)
-    except InstallError as exc:
+    except (InstallError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
     if not getattr(args, "apply", False):
-        print(f"Would write: {prepared.path}")
-        print(prepared.rendered, end="")
+        print(f"{'Would write' if prepared.changed else 'Already configured'}: {prepared.path}")
+        print(render_config(get_client(prepared.client), ServerSpec()), end="")
+        print("Preview shows only the new registration; existing settings are omitted.")
         print("\nDry run: nothing written. Re-run with --apply to write.")
         return 0
 
@@ -667,7 +687,7 @@ def cmd_agent_init(args) -> int:
     except (InstallError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    print(f"Installed DocHarvest MCP config for {prepared.client}: {prepared.path}")
+    print(f"{'Installed' if prepared.changed else 'Already configured'} DocHarvest MCP config for {prepared.client}: {prepared.path}")
     print("Server command: docharvest mcp")
     return 0
 
@@ -858,7 +878,7 @@ def build_parser() -> argparse.ArgumentParser:
     initp.add_argument("--apply", action="store_true",
                        help="Write the configuration (default is a dry run)")
     initp.add_argument("--dry-run", action="store_true",
-                       help="Print the JSON that would be written (the default)")
+                       help="Preview the new registration without exposing existing settings (default)")
     initp.add_argument("--force", action="store_true",
                        help="Replace an existing docharvest entry")
     initp.add_argument("--path", default=None, metavar="PATH",
@@ -916,13 +936,18 @@ def build_parser() -> argparse.ArgumentParser:
         "init",
         help="Install the DocHarvest MCP server into a client",
     )
-    ip.add_argument("--client", required=True, help="Client id (for example: cursor, vscode, codex)")
+    init_mode = ip.add_mutually_exclusive_group(required=True)
+    init_mode.add_argument("--client", help="Client id (for example: cursor, vscode, codex)")
+    init_mode.add_argument("--catalog", action="store_true",
+                           help="Print the packaged compatibility catalog as JSON; no configuration access")
     ip.add_argument(
         "--url",
         default=None,
         help="Use a remote MCP URL instead of the local `docharvest mcp` command",
     )
-    ip.add_argument("--dry-run", action="store_true", help="Print the config without writing it")
+    ip.add_argument("--dry-run", action="store_true", help="Preview the new registration without exposing existing settings")
+    ip.add_argument("--path", default=None, metavar="PATH",
+                    help="Override the configuration path (advanced/testing)")
     ip.add_argument("--force", action="store_true", help="Replace an existing DocHarvest registration")
     ip.set_defaults(func=cmd_init)
 

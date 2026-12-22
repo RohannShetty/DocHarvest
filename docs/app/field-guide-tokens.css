@@ -1,0 +1,41 @@
+/* Website-only Field Guide palette. Keep the generated product palette intact:
+   the desktop, CLI, README and legacy identity use their shared brand assets. */
+:root,
+:root.light {
+  color-scheme: light;
+  --bond: #F7F2E7;
+  --bond-2: #F0E9DB;
+  --bond-3: #E5DDCC;
+  --rule: #CCC2AF;
+  --rule-strong: #847967;
+  --rule-subtle: #E1D7C5;
+  --ink: #14233B;
+  --ink-2: #384963;
+  --ink-3: #4E5A6C;
+  --match: #1749C9;
+  --match-deep: #0C3298;
+  --match-subtle: rgba(23, 73, 201, 0.08);
+  --alert: #A0323C;
+  --ok: #28664F;
+  --paper: #FFFCF4;
+  --font-editorial: Georgia, "Times New Roman", serif;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bond: #101A2B;
+  --bond-2: #162238;
+  --bond-3: #1E2C44;
+  --rule: #384966;
+  --rule-strong: #8D9BB2;
+  --rule-subtle: #263550;
+  --ink: #F6EFE0;
+  --ink-2: #CBD4E4;
+  --ink-3: #ACBAD1;
+  --match: #9AB5FF;
+  --match-deep: #B7CAFF;
+  --match-subtle: rgba(154, 181, 255, 0.12);
+  --alert: #FDA3AB;
+  --ok: #85D3AF;
+  --paper: #101A2B;
+}

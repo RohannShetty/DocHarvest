@@ -248,3 +248,27 @@ class TestDynamicConfigAndRetryHardening:
         # retries=None handles config errors gracefully by falling back to DEFAULT_RETRIES
         session_fallback = create_session()
         assert session_fallback.get_adapter("https://example.com").max_retries.total == DEFAULT_RETRIES
+
+
+def test_missing_toml_parser_fails_only_when_config_exists(tmp_path, monkeypatch):
+    from docharvest.utils import config as config_module
+
+    monkeypatch.setattr(config_module, "tomllib", None)
+    global_path = tmp_path / "global.toml"
+    project_path = tmp_path / "project.toml"
+    assert load_full_config(global_path=global_path, project_path=project_path).sources == []
+    write_toml(project_path, PROJECT_TOML)
+    monkeypatch.setattr(config_module, "find_config_files", lambda: [("project", project_path)])
+    with pytest.raises(RuntimeError, match=r"project\.toml.*tomli"):
+        load_full_config(global_path=global_path, project_path=project_path)
+    with pytest.raises(RuntimeError, match=r"project\.toml.*tomli"):
+        config_module.load_config()
+
+
+def test_malformed_config_does_not_claim_source(tmp_path, caplog):
+    global_path = write_toml(tmp_path / "global.toml", GLOBAL_TOML)
+    project_path = write_toml(tmp_path / "project.toml", "[defaults\nworkers = 7")
+    cfg = load_full_config(global_path=global_path, project_path=project_path)
+    assert cfg.values["workers"] == 3
+    assert cfg.sources == [f"global:{global_path}"]
+    assert "Invalid TOML" in caplog.text

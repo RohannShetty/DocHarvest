@@ -108,7 +108,7 @@ Optional compact profile: **`--profile minimal`** (5 core tools: `download_docs`
 
 ### Client Integration
 
-Minimal stdio config (`mcpServers`):
+Example stdio config for clients using `mcpServers` JSON:
 
 ```json
 {
@@ -121,7 +121,7 @@ Minimal stdio config (`mcpServers`):
 }
 ```
 
-Documented clients: Claude Code, Claude Desktop, Cursor, Windsurf, VS Code, JetBrains, Zed, Cline, Continue.dev, Kiro, OpenCode, Oh My Pi (omp.sh), Antigravity / Gemini CLI, OpenAI Codex CLI. Generate client configs automatically via `docharvest init --client <name>`.
+Configuration formats and paths depend on the client. Preview available installer routes with `docharvest setup --client <name>`; include `--apply` only to write the supported configuration. The compatibility directory distinguishes installer, manual and discovery entries, and does not equate fixture rendering with client runtime verification: https://rohannshetty.github.io/DocHarvest/compatibility/
 
 Reference page: https://rohannshetty.github.io/DocHarvest/mcp/
 
@@ -132,6 +132,6 @@ Reference page: https://rohannshetty.github.io/DocHarvest/mcp/
 - **Reference capture (2026-11-13)**: `https://docs.openalgo.in` — **470 pages in 76.4 seconds** (~6.2 pages/s, GitBook provider). Local throughput depends on target host latency, page count, and `--workers`.
 - **Token reduction**: **0% claimed** against visible page text (Markdown strips HTML markup and UI chrome while preserving readable content at similar token size).
 - **Retrieval fixture (`fixture-v1`)**: `uv run python benchmarks/run.py --dataset fixtures --k 5` -> `hit@5 = 1.00`, `MRR = 1.00`, `answer_containment@5 = 1.00`.
-- **Privacy & access boundaries**: Zero telemetry, analytics, or update calls. Outbound HTTP requests during capture target only the documentation domain specified. DocHarvest never bypasses logins, paywalls, rate limits, or CAPTCHAs and is intended strictly for public technical documentation.
+- **Privacy & access boundaries**: Zero telemetry, analytics, or update calls. Capture requests public source URLs; optional browser rendering may contact linked third-party resources. Reading and searching existing captures uses local files and SQLite. DocHarvest never bypasses logins, paywalls, rate limits, or CAPTCHAs and is intended strictly for public technical documentation.
 
 Reference page: https://rohannshetty.github.io/DocHarvest/compare/

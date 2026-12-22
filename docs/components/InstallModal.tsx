@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Download, X, Check } from 'lucide-react';
 import { WindowsIcon, LinuxIcon, PythonIcon, DockerIcon } from './Icons';
 import { VERSION, DOWNLOAD_URLS } from '../lib/version';
@@ -62,24 +62,79 @@ const INSTALL_OPTIONS: InstallOption[] = [
 ];
 
 export function InstallModal({ isOpen, onClose }: InstallModalProps) {
+  return isOpen ? <OpenInstallDialog onClose={onClose} /> : null;
+}
+
+function OpenInstallDialog({ onClose }: Pick<InstallModalProps, 'onClose'>) {
   const [activeTab, setActiveTab] = useState<InstallOption>(INSTALL_OPTIONS[0]);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'ready' | 'copied' | 'failed'>('ready');
+  const [copyPending, setCopyPending] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  const copyRequest = useRef(0);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const controls = [...dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+      )].filter((element) => element.tabIndex >= 0 && !element.closest('[hidden]'));
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!dialogRef.current.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      copyRequest.current += 1;
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
-  if (!isOpen) return null;
+  function selectTab(option: InstallOption) {
+    if (option.id === activeTab.id) return;
+    copyRequest.current += 1;
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    setCopyState('ready');
+    setCopyPending(false);
+    setActiveTab(option);
+  }
 
-  const copyCommand = () => {
-    navigator.clipboard?.writeText(activeTab.command).catch(() => undefined);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copied = copyState === 'copied';
+  const copyCommand = async () => {
+    if (copyPending) return;
+    const request = ++copyRequest.current;
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    setCopyPending(true);
+    setCopyState('ready');
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(activeTab.command);
+      if (copyRequest.current !== request) return;
+      setCopyState('copied');
+      resetTimer.current = setTimeout(() => setCopyState('ready'), 2000);
+    } catch {
+      if (copyRequest.current === request) setCopyState('failed');
+    } finally {
+      if (copyRequest.current === request) setCopyPending(false);
+    }
   };
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -87,20 +142,20 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       const nextIndex = (currentIndex + 1) % INSTALL_OPTIONS.length;
-      setActiveTab(INSTALL_OPTIONS[nextIndex]);
+      selectTab(INSTALL_OPTIONS[nextIndex]);
       document.getElementById(`install-tab-${INSTALL_OPTIONS[nextIndex].id}`)?.focus();
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       const prevIndex = (currentIndex - 1 + INSTALL_OPTIONS.length) % INSTALL_OPTIONS.length;
-      setActiveTab(INSTALL_OPTIONS[prevIndex]);
+      selectTab(INSTALL_OPTIONS[prevIndex]);
       document.getElementById(`install-tab-${INSTALL_OPTIONS[prevIndex].id}`)?.focus();
     } else if (event.key === 'Home') {
       event.preventDefault();
-      setActiveTab(INSTALL_OPTIONS[0]);
+      selectTab(INSTALL_OPTIONS[0]);
       document.getElementById(`install-tab-${INSTALL_OPTIONS[0].id}`)?.focus();
     } else if (event.key === 'End') {
       event.preventDefault();
-      setActiveTab(INSTALL_OPTIONS[INSTALL_OPTIONS.length - 1]);
+      selectTab(INSTALL_OPTIONS[INSTALL_OPTIONS.length - 1]);
       document.getElementById(`install-tab-${INSTALL_OPTIONS[INSTALL_OPTIONS.length - 1].id}`)?.focus();
     }
   };
@@ -111,10 +166,11 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={`Install DocHarvest v${VERSION}`}
-        className="relative w-full max-w-2xl border border-rule-strong bg-bond p-6 sm:p-8"
+        className="relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto border border-rule-strong bg-bond p-6 sm:p-8"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-rule pb-4">
@@ -126,6 +182,7 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
             </div>
           </div>
           <button
+            ref={closeRef}
             onClick={onClose}
             aria-label="Close"
             className="cursor-pointer text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match p-1"
@@ -148,8 +205,9 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
                 role="tab"
                 id={`install-tab-${option.id}`}
                 aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 aria-controls={`install-panel-${option.id}`}
-                onClick={() => setActiveTab(option)}
+                onClick={() => selectTab(option)}
                 className={`sheet-num inline-flex min-h-11 cursor-pointer items-center gap-2 border-r border-rule px-4 py-2.5 text-[11px] tracking-[0.14em] transition-colors focus-visible:outline-2 focus-visible:outline-match ${
                   isActive ? 'text-ink bg-bond-2 font-semibold underline decoration-match decoration-2 underline-offset-4' : 'text-ink-3 hover:text-ink hover:bg-bond-2'
                 }`}
@@ -172,6 +230,7 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
             <span className="sheet-label text-ink-3">terminal</span>
             <button
               onClick={copyCommand}
+              aria-disabled={copyPending}
               aria-label="Copy install command"
               className="inline-flex cursor-pointer items-center gap-1.5 text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-match"
             >
@@ -191,8 +250,8 @@ export function InstallModal({ isOpen, onClose }: InstallModalProps) {
           <pre className="mt-2 overflow-x-auto border border-rule bg-bond-2 p-3.5 font-mono text-[12px] leading-relaxed text-ink">
             {activeTab.command}
           </pre>
-          <span role="status" aria-live="polite" className="sr-only">
-            {copied ? `${activeTab.title} command copied` : ''}
+          <span role="status" aria-live="polite" className={copyState === 'failed' ? 'mt-2 block text-sm text-ink' : 'sr-only'}>
+            {copied ? `${activeTab.title} command copied` : copyState === 'failed' ? 'Could not copy. Select and copy the command manually.' : ''}
           </span>
         </div>
 
