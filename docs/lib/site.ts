@@ -43,3 +43,6 @@ export const OG_IMAGE = {
   height: 640,
   alt: "DocHarvest — documentation compiler for LLMs, RAG & FastMCP",
 } as const;
+
+/** Explicit build-time flag for a private review export. */
+export const PRIVATE_PREVIEW = process.env.NEXT_PUBLIC_PRIVATE_PREVIEW === "1";

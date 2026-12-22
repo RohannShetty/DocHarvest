@@ -69,7 +69,7 @@ def test_bridge_system_info(tmp_path, monkeypatch):
     monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path))
     bridge = ApiBridge()
     info = bridge.get_system_info()
-    assert info["version"] == "11.7.0"
+    assert info["version"] == "11.8.0"
     assert info["name"] == "DocHarvest"
     assert "DocHarvest Engine" in info["engine"]
     assert info["author"] == "Rohan Shetty"

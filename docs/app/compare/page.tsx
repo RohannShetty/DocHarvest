@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import React from 'react';
-import { SubpageShell } from '@/components/SubpageShell';
+import { GuideWorkspace } from '@/components/GuideWorkspace';
+import styles from '@/components/GuideWorkspace.module.css';
 import { RETRIEVAL_BENCHMARK } from '@/data/benchmark';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from '@/data/mcpTools';
 import { LLMS_URL, OG_IMAGE, SITE_ORIGIN } from '@/lib/site';
@@ -58,7 +59,7 @@ const BREADCRUMB_LD = {
 const COMPARISON_ROWS = [
   {
     axis: 'Execution & data residency',
-    docharvest: `100% local under ${PRODUCT_FACTS.libraryRoot} or ./<domain>-docs/; zero telemetry.`,
+    docharvest: `Captured files stored locally under ${PRODUCT_FACTS.libraryRoot} or ./<domain>-docs/; zero telemetry.`,
     cloud: 'Requests routed through third-party servers; cached/logged remotely.',
     crawler: 'Local files only, usually raw HTML without unified structure.',
   },
@@ -82,7 +83,7 @@ const COMPARISON_ROWS = [
   },
   {
     axis: 'Agent & RAG interface',
-    docharvest: `${MCP_TOOLS.length} FastMCP tools, ${MCP_RESOURCES.length} resource templates, ${MCP_PROMPTS.length} prompts, llms.txt, llms-full.txt, SQLite FTS5, RAG JSONL, fpdf2 PDF.`,
+    docharvest: `${MCP_TOOLS.length} FastMCP tools, ${MCP_RESOURCES.length} resource templates, ${MCP_PROMPTS.length} prompts, llms.txt, llms-full.txt, SQLite FTS5, optional RAG JSONL and PDF.`,
     cloud: 'HTTP JSON/Markdown responses; separate ingestion needed for local search.',
     crawler: 'Raw files only.',
   },
@@ -96,32 +97,38 @@ const COMPARISON_ROWS = [
 
 export default function ComparePage() {
   return (
-    <SubpageShell currentPath="/compare/" breadcrumbLabel="Compare">
+    <GuideWorkspace currentPath="/compare/" breadcrumbLabel="Compare">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_LD) }}
       />
 
-      <section className="border-b border-rule">
+      <section id="compare-overview" className="border-b border-rule">
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
-          <p className="sheet-label text-match">Reference 04 — Architecture Comparison</p>
+          <p className="sheet-label text-match">Decision guide · Architecture</p>
           <h1 className="sheet-display mt-4 max-w-[18ch] text-ink">
-            A local compiler, not a metered scraping API.
+            Decide where to process your docs.
           </h1>
+          <p className="mt-4 max-w-[55ch] text-xl font-semibold text-ink">Start with the work you need done, then compare options side by side.</p>
           <p className="sheet-body mt-5 max-w-[64ch] text-lg">
-            Cloud reader APIs solve general web extraction across arbitrary pages at a per-request fee.
+            Cloud reader APIs can handle broader web extraction; pricing and limits vary by vendor.
             DocHarvest solves one narrower job locally: turning public technical documentation portals
             into versioned, searchable Markdown corpora your coding agents can read over stdio.
           </p>
+
+          <div className={styles.quick}>
+            <div><strong><a href="#tradeoffs">Compare trade-offs</a></strong><span>Check scope, local ownership, retrieval, and cost models.</span></div>
+            <div><strong><a href="#evidence">Inspect the benchmark</a></strong><span>See what was measured and what it does not prove.</span></div>
+          </div>
         </div>
       </section>
 
-      <section className="border-b border-rule bg-bond-2">
+      <section id="tradeoffs" className="border-b border-rule bg-bond-2">
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
           <p className="sheet-label text-match">Side-by-side</p>
           <h2 className="sheet-head mt-3 text-ink">How the models differ</h2>
 
-          <div className="mt-8 overflow-x-auto border-y border-rule-strong">
+          <div className={`${styles.tableScroll} mt-6`} role="region" aria-label="Documentation processing trade-offs" tabIndex={0}>
             <table className="w-full min-w-[780px] border-collapse text-left">
               <caption className="sr-only">Comparison of DocHarvest, cloud reader APIs, and generic crawlers</caption>
               <thead>
@@ -149,7 +156,7 @@ export default function ComparePage() {
         </div>
       </section>
 
-      <section className="border-b border-rule">
+      <section id="evidence" className="border-b border-rule">
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
           <div className="grid gap-10 lg:grid-cols-2 lg:gap-14">
             <div className="border border-rule-strong bg-bond-2 p-6 sm:p-8">
@@ -163,9 +170,8 @@ export default function ComparePage() {
                 throughput guarantee.
               </p>
               <p className="sheet-body mt-3 text-sm">
-                Token reduction claim: <strong className="text-ink">{STATS.reductionPct}% claimed</strong> against
-                visible page text — Markdown removes HTML boilerplate and chrome, while remaining
-                roughly equal in token count to the readable text itself.
+                No token-reduction percentage is claimed. Markdown removes page chrome, but the
+                tested output was roughly equal in token count to the readable text itself.
               </p>
             </div>
 
@@ -178,7 +184,8 @@ export default function ComparePage() {
                 Reproducible via <code className="bg-bond px-1 py-0.5 font-mono text-[0.85em] text-ink">{RETRIEVAL_BENCHMARK.command}</code>.
               </p>
               <ul className="sheet-body mt-4 list-disc space-y-2 pl-5 text-sm">
-                <li>Built strictly for public technical documentation you are permitted to read and mirror locally.</li>
+                <li>Built for public technical documentation you are permitted to read and mirror locally. Capture success varies by site.</li>
+                <li>Capture requests source URLs; optional browser rendering may contact linked third-party resources.</li>
                 <li>Never bypasses logins, paywalls, rate limits, or CAPTCHAs.</li>
                 <li>Not intended for internet-scale crawling across millions of arbitrary URLs.</li>
               </ul>
@@ -186,6 +193,6 @@ export default function ComparePage() {
           </div>
         </div>
       </section>
-    </SubpageShell>
+    </GuideWorkspace>
   );
 }

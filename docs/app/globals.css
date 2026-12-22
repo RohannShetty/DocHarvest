@@ -1,12 +1,12 @@
 @import "tailwindcss";
-/* Brand values live in brand/tokens.json; this file is generated into the app
-   by scripts/sync-brand-tokens.mjs so the website and the desktop GUI cannot
-   drift apart. Do not re-declare these colours here. */
+/* Keep the generated product palette as the compatibility layer; the
+   separate website uses the Field Guide's semantic overrides. */
 @import "./brand-tokens.css";
+@import "./field-guide-tokens.css";
 
 @plugin "tailwindcss-animate";
 
-@custom-variant dark (&:not(.light *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-bond: var(--bond);
@@ -105,16 +105,8 @@
 
 html {
   scroll-behavior: smooth;
-  /* The header is sticky (64px) and, below `lg`, carries a second scrolling
-     nav row (~44px). Without this every in-page anchor parks its heading
-     underneath the header. */
-  scroll-padding-top: 7rem;
-}
-
-@media (min-width: 1024px) {
-  html {
-    scroll-padding-top: 5rem;
-  }
+  /* Keep in-page targets below the sticky site header. */
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -138,13 +130,11 @@ body {
   --scrollbar-track: var(--bond);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  color-scheme: dark;
 }
 
-.light {
-  /* The light sheet needs a heavier mix to reach the same 3:1. */
+:root:not(.dark) {
+  /* The lighter sheet needs a heavier mix to reach the same 3:1. */
   --scrollbar-thumb: color-mix(in srgb, var(--ink) 48%, var(--bond));
-  color-scheme: light;
 }
 
 @supports not (scrollbar-color: auto) {

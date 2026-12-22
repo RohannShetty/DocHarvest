@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { VERSION } from "../lib/version";
-import { CANONICAL_URL, LLMS_URL, OG_IMAGE, OG_IMAGE_URL, SITE_ORIGIN } from "../lib/site";
-import { FAQ_ITEMS } from "../data/showcaseData";
+import { CANONICAL_URL, LLMS_URL, OG_IMAGE, OG_IMAGE_URL, SITE_ORIGIN, PRIVATE_PREVIEW } from "../lib/site";
 import { PRODUCT_FACTS, STATS } from "../lib/stats";
 import "./globals.css";
 
@@ -22,24 +21,7 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
-/**
- * The direction contract, emitted as a real HTML comment at the top of <body>.
- */
-const DIRECTION_CONTRACT = `<!--
-THESIS — The page is a working index, not a brochure: every claim is a line of real
-captured Markdown with its source file and line number, and amber marks only the matched
-term. It refuses the category default (dark hero + mock terminal + feature-card grid) and
-the incumbent indigo glass and gradient headline. seed 0acefbe5
-OWN-WORLD — Near-black bond #09090B, 1px #27272A hairlines, zero radii, zinc text ramp
-#F4F4F5 / #A1A1AA / #8A8A93, one accent #F59E0B reserved for the matched term and the
-active line; Archivo for prose, Geist Mono for every number, path and command; depth from
-section cuts & ambient light, never generic drop shadows. Every value is generated from
-brand/tokens.json into docs/app/brand-tokens.css — see docs/brand/BRAND.md.
-FIRST VIEWPORT — Hero: "Turn any docs site into context your agent can use."
-beside the live index specimen, with the real command above the fold.
--->`;
-
-// Rich-result structured data: SoftwareApplication + FAQPage + TechArticle + WebSite
+// Site-wide product and website structured data
 const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
@@ -61,7 +43,7 @@ const jsonLd = {
       releaseNotes: `https://github.com/RohannShetty/DocHarvest/releases/tag/v${VERSION}`,
       downloadUrl: "https://github.com/RohannShetty/DocHarvest/releases",
       description:
-        "Local-first documentation compiler: turns any doc site (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, ReadTheDocs) into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs. FastMCP v2 server for Cursor, Claude Code, Windsurf & 14+ AI coding agents. 100% local, MIT.",
+        "Capture supported public documentation into local Markdown and searchable files with optional JSONL and PDF exports. MIT-licensed; connect an agent over local MCP.",
       license: "https://opensource.org/licenses/MIT",
       author: {
         "@type": "Person",
@@ -77,11 +59,11 @@ const jsonLd = {
       featureList: [
         `${PRODUCT_FACTS.dedicatedProviders} dedicated documentation platform detectors plus a generic fallback`,
         "Four-Part Output Contract: pages/, book.md, llms.txt, and a search index",
-        "RAG JSONL export with SHA-256 frontmatter provenance",
-        "Pure-Python PDF handbooks (fpdf2, zero C-dependencies)",
+        "Optional RAG JSONL export with SHA-256 frontmatter provenance",
+        "Optional PDF handbook export (fpdf2)",
         "Embedded SQLite FTS5 BM25 search index",
         `FastMCP v2 server with ${STATS.mcpTools} stdio tools for AI coding agents`,
-        `${STATS.agentsShipped} documented Agent Skill harness paths with one installer`,
+        "Bundled documentation skill and client-specific configuration routes",
       ],
     },
     {
@@ -90,54 +72,15 @@ const jsonLd = {
       url: SITE_ORIGIN,
       description: "Compile web documentation into clean LLM context, RAG datasets, and FastMCP tools.",
     },
-    {
-      "@type": "TechArticle",
-      headline: "How DocHarvest turns a documentation site into a local corpus for coding agents",
-      author: {
-        "@type": "Person",
-        name: "Rohan Shetty",
-        url: "https://github.com/RohannShetty",
-      },
-      publisher: {
-        "@type": "Person",
-        name: "Rohan Shetty",
-        url: "https://github.com/RohannShetty",
-      },
-      datePublished: "2026-09-05",
-      dateModified: STATS.statsUpdated,
-      image: OG_IMAGE_URL,
-      description:
-        "How a capture writes a page tree, a combined book, an llms.txt manifest, and a search index, and how an MCP client reads that corpus over stdio.",
-      url: `${SITE_ORIGIN}#how-it-works`,
-    },
-    {
-      "@type": "FAQPage",
-      mainEntity: FAQ_ITEMS.map((f) => ({
-        "@type": "Question",
-        name: f.question,
-        acceptedAnswer: { "@type": "Answer", text: f.answer },
-      })),
-    },
   ],
 };
 
-/**
- * Declared separately from `metadata` because Next.js 13.2+ split the
- * viewport-related tags out of the metadata object. Without this export the
- * page ships no `theme-color`, so the browser chrome stays default-white above
- * a near-black page on Android and iOS.
- */
+/** DOC HARVEST FIELD GUIDE — align browser chrome to the light and dark sheet surfaces. */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // The site is dark by default (see ThemeProvider), so the base matches that;
-  // the pre-paint script and ThemeProvider narrow it to "light" when the
-  // visitor stored the light theme.
-  colorScheme: "dark",
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#09090B" },
-    { media: "(prefers-color-scheme: light)", color: "#FBFBFA" },
-  ],
+  colorScheme: "light",
+  themeColor: "#F7F2E7",
 };
 
 export const metadata: Metadata = {
@@ -146,7 +89,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
   title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
   description:
-    "Stop burning context tokens on cookie banners. DocHarvest compiles any doc portal (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe, RTD) into LLM-ready Markdown, RAG JSONL, llms.txt & offline PDFs — 100% local, MIT, FastMCP included.",
+    "Capture supported public documentation into local Markdown and searchable files. Optional JSONL and PDF exports; connect an agent over local MCP.",
   alternates: {
     canonical: CANONICAL_URL,
     // The product's own manifest, advertised to agents and crawlers through
@@ -154,58 +97,12 @@ export const metadata: Metadata = {
     // hand-written <link> so it cannot drift from the canonical URL.
     types: { "text/plain": LLMS_URL },
   },
-  keywords: [
-    // Universal doc scraper & compiler keywords
-    "universal documentation scraper",
-    "documentation scraper",
-    "documentation compiler",
-    "documentation harvester",
-    "website to markdown converter",
-    "spa documentation scraper",
-    "playwright docs crawler",
-    "mintlify scraper",
-    "gitbook downloader",
-    "docusaurus scraper",
-    "vitepress scraper",
-    "mkdocs offline",
-    "readme io docs scraper",
-    "readthedocs offline",
-    "llm-ready markdown",
-    "llm context token optimizer",
-    "rag dataset generator",
-    "llms.txt generator",
-    "offline documentation pdf",
-    // FastMCP v2 & stdio tools
-    "mcp server documentation",
-    "fastmcp v2 tools",
-    "model context protocol documentation",
-    // All 17 supported agent harnesses
-    "cursor mcp server docs",
-    "claude code doc skills",
-    "claude desktop mcp",
-    "windsurf cascade mcp",
-    "cline mcp server",
-    "roo code mcp",
-    "github copilot workspace docs",
-    "antigravity agent skills",
-    "gemini cli agent docs",
-    "oh my pi omp sh mcp",
-    "opencode ai assistant",
-    "codex cli doc skills",
-    "jetbrains ai assistant mcp",
-    "zed editor context server",
-    "continue dev mcp",
-    "kilo code agent",
-    "grok build skills",
-    "trae ai mcp",
-    "mistral vibe coding agent",
-  ],
   authors: [{ name: "Rohan Shetty", url: "https://github.com/RohannShetty" }],
   openGraph: {
     locale: "en_US",
     title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
     description:
-      "Stop burning context tokens on cookie banners. Turn any doc portal into clean LLM context, RAG datasets & offline PDFs — 100% local, free & open source.",
+      "Capture supported public documentation into local Markdown and searchable files. Optional JSONL and PDF exports; free and open source.",
     url: CANONICAL_URL,
     siteName: "DocHarvest",
     type: "website",
@@ -222,7 +119,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
     description:
-      "Turn any doc site into clean LLM context, RAG JSONL & offline PDFs. 100% local, MIT, FastMCP included.",
+      "Local Markdown and searchable documentation, with optional JSONL and PDF exports and a local MCP server.",
     creator: "@rohan__shetty",
     // Same card as Open Graph. These used to point at different files with
     // different aspect ratios, so a link previewed differently on X than on
@@ -230,11 +127,11 @@ export const metadata: Metadata = {
     images: [OG_IMAGE.url],
   },
   robots: {
-    index: true,
-    follow: true,
+    index: !PRIVATE_PREVIEW,
+    follow: !PRIVATE_PREVIEW,
     googleBot: {
-      index: true,
-      follow: true,
+      index: !PRIVATE_PREVIEW,
+      follow: !PRIVATE_PREVIEW,
       "max-video-preview": -1,
       "max-image-preview": "large",
       "max-snippet": -1,
@@ -259,20 +156,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `
               try {
                 var saved = localStorage.getItem('theme');
-                var light = saved === 'light';
-                document.documentElement.classList.toggle('light', light);
-                // Pin color-scheme to the stored theme so native UI (form
-                // controls, scrollbars) matches the sheet from the first frame.
-                // Server-rendered base is "dark"; this only ever narrows it.
-                var meta = document.querySelector('meta[name="color-scheme"]');
-                if (meta) meta.setAttribute('content', light ? 'light' : 'dark');
+                if (saved === 'dark') {
+                  document.documentElement.classList.add('dark');
+                  var scheme = document.querySelector('meta[name="color-scheme"]');
+                  if (scheme) scheme.setAttribute('content', 'dark');
+                  var color = document.querySelector('meta[name="theme-color"]');
+                  if (color) color.setAttribute('content', '#101A2B');
+                }
               } catch (e) {}
             `,
           }}
         />
       </head>
       <body className="min-h-full flex flex-col bg-bond text-ink transition-colors duration-300">
-        <div hidden aria-hidden="true" dangerouslySetInnerHTML={{ __html: DIRECTION_CONTRACT }} />
         <ThemeProvider>
           {children}
         </ThemeProvider>

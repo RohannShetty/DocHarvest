@@ -127,9 +127,11 @@ def build() -> int:
         with open(runner, "w", encoding="utf-8") as fh:
             fh.write(RUNNER)
 
-        web_src = os.path.join(ROOT, "src", "docharvest", "gui", "web")
+        package_src = os.path.join(ROOT, "src", "docharvest")
+        web_src = os.path.join(package_src, "gui", "web")
+        registry_src = os.path.join(package_src, "compatibility.json")
+        skill_src = os.path.join(package_src, "skills", "docharvest", "SKILL.md")
         data_sep = ";" if sys.platform == "win32" else ":"
-        add_data = f"{web_src}{data_sep}docharvest/gui/web"
 
         cmd = [
             sys.executable,
@@ -140,7 +142,11 @@ def build() -> int:
             "--name",
             "docharvest",
             "--add-data",
-            add_data,
+            f"{web_src}{data_sep}docharvest/gui/web",
+            "--add-data",
+            f"{registry_src}{data_sep}docharvest",
+            "--add-data",
+            f"{skill_src}{data_sep}docharvest/skills/docharvest",
         ]
         for mod in COLLECT_ALL:
             cmd += ["--collect-all", mod]

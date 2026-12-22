@@ -464,7 +464,13 @@ class TestSnapshotAndLocking:
 
 
 class TestWarnings:
-    def test_zero_pages_produces_warning(self, tmp_path, library):
+    def test_zero_pages_produces_warning(self, tmp_path, library, monkeypatch):
+        import requests
+
+        def unexpected_probe(*args, **kwargs):
+            pytest.fail("Explicit empty discovery should not trigger a network probe")
+
+        monkeypatch.setattr(requests.Session, "get", unexpected_probe)
         engine = FakeEngine(pages=[], discovered=0)
         result = run_capture(tmp_path, engine=engine)
         assert result.pages_captured == 0

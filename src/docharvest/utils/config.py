@@ -139,23 +139,22 @@ def find_config_files() -> list[tuple[str, Path]]:
     return [(label, p) for label, p in config_search_paths() if p.is_file()]
 
 
-def _read_toml(path: str | Path) -> dict[str, Any]:
-    """Read a TOML file, returning its raw table structure."""
+def _read_toml(path: str | Path) -> dict[str, Any] | None:
+    """Read a TOML file; return None for an unreadable or malformed file."""
     if tomllib is None:
-        logger.warning(
-            "No TOML parser available (need Python 3.11+ or tomli). "
-            "Config file ignored: %s", path,
+        raise RuntimeError(
+            f"Cannot load TOML configuration {path}: "
+            "use Python 3.11+ or install tomli in this Python environment."
         )
-        return {}
     try:
         with open(path, "rb") as fh:
             return tomllib.load(fh)
     except OSError as exc:
         logger.warning("Could not read config %s: %s", path, exc)
-        return {}
+        return None
     except Exception as exc:  # noqa: BLE001 — malformed TOML shouldn't crash
         logger.warning("Invalid TOML in %s: %s", path, exc)
-        return {}
+        return None
 
 
 def _flatten(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict]]:
@@ -213,7 +212,10 @@ def load_full_config(
     for label, path in paths:
         if not path.is_file():
             continue
-        flat, presets = _flatten(_read_toml(path))
+        data = _read_toml(path)
+        if data is None:
+            continue
+        flat, presets = _flatten(data)
         cfg.values.update(flat)
         cfg.presets.update(presets)
         cfg.sources.append(f"{label}:{path}")
@@ -313,7 +315,10 @@ def load_config() -> dict[str, Any]:
     """
     merged = _default_values()
     for _label, path in find_config_files():
-        flat, _presets = _flatten(_read_toml(path))
+        data = _read_toml(path)
+        if data is None:
+            continue
+        flat, _presets = _flatten(data)
         merged.update(flat)
     return merged
 

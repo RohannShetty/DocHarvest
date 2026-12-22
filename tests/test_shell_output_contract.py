@@ -339,3 +339,29 @@ class TestSortPages:
             "https://x.com/v2/b",
             "https://x.com/v10/z",
         ]
+
+
+def test_case_colliding_deep_pages_preserve_distinct_provenance(tmp_path):
+    pages = [
+        CapturedPage("https://x.com/docs/v2/Auth?mode=full", "Upper Auth", "First page"),
+        CapturedPage("https://x.com/docs/v2/auth?mode=full", "Lower Auth", "Second page"),
+    ]
+    outcome = publish(
+        pages, domain="x.com", source_url="https://x.com/docs/v2/",
+        provider="generic", output_mode="local", local_dir=tmp_path / "out",
+        crawl_date="2026-08-22T00:00:00Z",
+    )
+    manifest = outcome.manifest_file.read_text(encoding="utf-8")
+    book = outcome.book_file.read_text(encoding="utf-8")
+    relative_paths = [path.relative_to(outcome.local_path).as_posix() for path in outcome.page_files]
+    assert len({path.casefold() for path in relative_paths}) == 2
+    for page in pages:
+        matching = [
+            path for path in outcome.page_files
+            if f'source_url: "{page.url}"\n' in path.read_text(encoding="utf-8")
+        ]
+        assert len(matching) == 1
+        assert page.content in matching[0].read_text(encoding="utf-8")
+        href = matching[0].relative_to(outcome.local_path).as_posix()
+        assert f"[{page.title}]({href}): {page.url}" in manifest
+        assert f"[{page.title}]({href})" in book

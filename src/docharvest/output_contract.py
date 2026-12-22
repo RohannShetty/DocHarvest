@@ -220,11 +220,13 @@ def _resolve_page_relpaths(
         stem, dot, ext = rel.rpartition(".")
         candidate = rel
         n = 2
-        while candidate.replace("\\", "/") in used:
+        # Publish the same unique layout on case-sensitive and case-insensitive
+        # filesystems. Keep the original filename spelling in links and on disk.
+        while candidate.replace("\\", "/").casefold() in used:
             candidate = f"{stem}-{n}{dot}{ext}"
             n += 1
         norm = candidate.replace("\\", "/")
-        used.add(norm)
+        used.add(norm.casefold())
         relpaths[page.url] = norm
     return ordered, relpaths
 

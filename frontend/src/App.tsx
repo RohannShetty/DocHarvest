@@ -106,18 +106,23 @@ export function App() {
   // Global Keyboard Navigation Shortcuts
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName) || (e.target as HTMLElement)?.isContentEditable
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.altKey) return
+      const target = e.target instanceof HTMLElement ? e.target : null
+      if (aboutOpen || tourOpen || readerDomain || (target?.closest('[role="dialog"], [role="alertdialog"]') && !cmdMenuOpen)) return
+      const isInput = Boolean(target?.isContentEditable || target?.closest("input, textarea, select, [role=textbox]"))
       const key = e.key.toLowerCase()
 
       // Universal Command Palette (Ctrl+K / Cmd+K)
-      if (key === "k" && (e.metaKey || e.ctrlKey)) {
+      if (key === "k" && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault()
         setCmdMenuOpen((open) => !open)
         return
       }
 
+      if (cmdMenuOpen || isInput) return
+
       // Toggle Theme (Ctrl+T / Cmd+T)
-      if (key === "t" && (e.metaKey || e.ctrlKey)) {
+      if (key === "t" && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         e.preventDefault()
         handleToggleTheme()
         return
@@ -130,17 +135,9 @@ export function App() {
         return
       }
 
-      // Number-based tab switching (1-8 without Ctrl when not focused on input, or Ctrl+1..8 always)
-      if (!isInput && !e.altKey && !e.metaKey && !e.ctrlKey) {
-        if (e.key === "1") { setActiveTab("capture"); return }
-        if (e.key === "2") { setActiveTab("library"); return }
-        if (e.key === "3") { setActiveTab("search"); return }
-        if (e.key === "4") { setActiveTab("diff"); return }
-        if (e.key === "5") { setActiveTab("export"); return }
-        if (e.key === "6") { setActiveTab("docs"); return }
-        if (e.key === "7") { setActiveTab("diagnostics"); return }
-        if (e.key === "8") { setActiveTab("settings"); return }
-      } else if (!isInput && (e.ctrlKey || e.metaKey)) {
+      // Preserve bare-digit navigation only when focus is not on a control.
+      const onControl = target?.closest("a, button, input, select, textarea, summary, [tabindex]:not(#desktop-main), [role=button], [role=link], [role=tab], [role=menuitem], [role=option], [role=combobox], [role=switch], [role=checkbox], [role=radio], [role=slider], [role=spinbutton]")
+      if (!onControl && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         if (e.key === "1") { e.preventDefault(); setActiveTab("capture"); return }
         if (e.key === "2") { e.preventDefault(); setActiveTab("library"); return }
         if (e.key === "3") { e.preventDefault(); setActiveTab("search"); return }
@@ -153,7 +150,7 @@ export function App() {
     }
     document.addEventListener("keydown", down)
     return () => document.removeEventListener("keydown", down)
-  }, [theme, refreshLibrary])
+  }, [theme, refreshLibrary, aboutOpen, tourOpen, readerDomain, cmdMenuOpen])
 
   const handleSelectExport = (domain: string) => {
     setExportDomain(domain)
@@ -186,7 +183,7 @@ export function App() {
       />
 
       {/* Main Workspace Area */}
-      <main className="flex-1 flex flex-col overflow-y-auto relative bg-background/50">
+      <main id="desktop-main" tabIndex={-1} className="flex-1 flex flex-col overflow-y-auto relative bg-background/50">
         {activeTab === "capture" && (
           <CaptureStudio
             onCaptureCompleted={refreshLibrary}

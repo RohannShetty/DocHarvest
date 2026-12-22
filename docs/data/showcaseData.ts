@@ -109,7 +109,7 @@ export const CONNECT_PATHS = [
     label: 'MCP client',
     title: 'Point an MCP client at the local server',
     detail:
-      'docharvest mcp speaks MCP over stdio. Add one entry to the client config; the 12 tools, 2 resource templates, and 2 prompts appear as soon as it connects.',
+      'docharvest mcp speaks MCP over stdio. The default server exposes 12 tools, 2 resource templates, and 2 prompts. The client determines which features are visible.',
     language: 'json',
     code: `{
   "mcpServers": {
@@ -119,7 +119,7 @@ export const CONNECT_PATHS = [
     }
   }
 }`,
-    note: 'The same JSON works across the 14 documented clients; only the config file path changes (or run `docharvest init --client <name>`).',
+    note: 'This sample uses mcpServers JSON. Client formats and configuration paths differ; see the compatibility directory.',
   },
   {
     id: 'skill',
@@ -155,26 +155,26 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What does DocHarvest actually do?',
     answer:
-      'DocHarvest captures a public documentation website into a structured local directory so people and coding agents can read, search, and cite it offline. Available as a CLI (docharvest capture <url>), desktop GUI (docharvest gui), terminal UI (docharvest tui), and FastMCP server (docharvest mcp), it writes one Markdown file per page under pages/ with five YAML frontmatter fields (source_url, title, crawl_date, content_hash, and site_version), a combined book.md or docs.md handbook, llms.txt and llms-full.txt manifests, an embedded SQLite FTS5 search index (search.db), a semantic concept graph, and semver snapshots under versions/. Optional flags export chunked RAG JSONL (--rag) and pure-Python fpdf2 PDFs (--pdf). Everything stays on your machine under the MIT license.',
+      'DocHarvest captures a public documentation website into a structured local directory so people and coding agents can read, search, and cite it offline. Available as a CLI (docharvest capture <url>), desktop GUI (docharvest gui), terminal UI (docharvest tui), and FastMCP server (docharvest mcp), it writes one Markdown file per page under pages/ with five YAML frontmatter fields (source_url, title, crawl_date, content_hash, and site_version), a combined book.md or docs.md handbook, llms.txt and llms-full.txt manifests, an embedded SQLite FTS5 search index (search.db), a semantic concept graph, and semver snapshots under versions/. Optional flags export chunked RAG JSONL (--rag) and pure-Python fpdf2 PDFs (--pdf). The captured files and index stay on your machine; the software is MIT-licensed.',
   },
   {
     question: 'How is this different from a cloud reader API?',
     answer:
-      'Cloud reader and web-scraping APIs charge per page or per token, enforce rate-limited usage quotas, require accounts and API keys, and process documentation on remote third-party servers. DocHarvest is a local-first, MIT-licensed documentation compiler that runs directly on your machine with no account, no API key, no per-page fee, and no upload step. It fetches public documentation pages straight from the source host into ~/.docharvest/docs/<domain>/ or a chosen local folder, normalizes each page with a SHA-256 content_hash, indexes every section locally in SQLite FTS5, and records semver snapshots so you can inspect changes over time with docharvest diff. You keep full ownership of the resulting Markdown, JSONL, and PDF files.',
+      'Managed reader APIs can offer remote processing with usage-based billing and service quotas. DocHarvest is a local-first, MIT-licensed documentation compiler that runs directly on your machine with no account, no API key, no per-page fee, and no upload step. It fetches public documentation pages straight from the source host into ~/.docharvest/docs/<domain>/ or a chosen local folder, normalizes each page with a SHA-256 content_hash, indexes every section locally in SQLite FTS5, and records semver snapshots so you can inspect changes over time with docharvest diff. You keep full ownership of the resulting Markdown, JSONL, and PDF files.',
   },
   {
     question: 'Which sites are supported?',
     answer:
-      'DocHarvest includes eight dedicated documentation readers (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, and ReadTheDocs) ranked by priority in ProviderRegistry. Each reader uses the platform’s own discovery endpoints (such as /llms.txt, /sitemap.xml, or MkDocs search_index.json), probes <url>.md Markdown exports where supported, and strips framework-specific navigation chrome before converting HTML to Markdown. Any other site falls back to the generic crawler, which follows same-domain links inside --scope and --exclude path rules and extracts the main content container. Static and server-rendered documentation works out of the box with no browser runtime; client-rendered JavaScript SPAs use the optional --render flag backed by Playwright.',
+      'DocHarvest includes eight dedicated documentation readers (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, and ReadTheDocs) ranked by priority in ProviderRegistry. Each reader uses the platform’s own discovery endpoints (such as /llms.txt, /sitemap.xml, or MkDocs search_index.json), probes <url>.md Markdown exports where supported, and strips framework-specific navigation chrome before converting HTML to Markdown. Unrecognized sites can fall back to the generic crawler, which follows same-domain links inside --scope and --exclude path rules and extracts the main content container. Static and server-rendered documentation may be captured without a browser runtime; client-rendered JavaScript SPAs can use the optional --render flag backed by Playwright. Capture success depends on the site.',
   },
   {
     question: 'How do coding agents use the captured docs?',
     answer:
-      'Coding agents connect in three ways over the same local corpus. First, docharvest mcp starts a FastMCP server over stdio that exposes 12 tools (download_docs, search_docs, find_docs, read_doc, get_doc, list_domains, list_versions, diff_versions, get_changelog, export_docs, query_doc_graph, and get_related_concepts), 2 resource templates (docs://{domain}/book and docs://{domain}/manifest), and 2 prompts (search_docset and summarize_library) in its default full profile, or 5 core tools under --profile minimal. Second, docharvest init --client <name> generates MCP configuration across 29 supported client specs, with 14 clients documented in the README. Third, docharvest skill install docharvest -o <dir> installs the bundled SKILL.md for skill-reading agents, or scripts can read ~/.docharvest/docs/<domain>/ directly.',
+      'Coding agents connect in three ways over the same local corpus. First, docharvest mcp starts a FastMCP server over stdio that exposes 12 tools (download_docs, search_docs, find_docs, read_doc, get_doc, list_domains, list_versions, diff_versions, get_changelog, export_docs, query_doc_graph, and get_related_concepts), 2 resource templates (docs://{domain}/book and docs://{domain}/manifest), and 2 prompts (search_docset and summarize_library) in its default full profile, or 5 core tools under --profile minimal. Second, docharvest setup --client <name> previews available client-specific configuration routes; use --apply to write supported configurations. Third, docharvest skill install docharvest -o <dir> installs the bundled SKILL.md for skill-reading agents, or scripts can read ~/.docharvest/docs/<domain>/ directly.',
   },
   {
     question: 'Does it send telemetry, or get past logins and CAPTCHAs?',
     answer:
-      'No. DocHarvest includes zero telemetry, analytics, crash-reporting, or background update checks, and it never bypasses logins, paywalls, rate-limit gates, or CAPTCHAs. During a capture, outbound HTTP requests go only to the target documentation domain you specify, using unauthenticated requests (or a local headless Playwright browser when --render is explicitly passed for client-rendered JavaScript SPAs). The MCP server and the desktop GUI run strictly on localhost without external network calls of their own. All captures remain subject to the source website’s terms of service and robots rules, so DocHarvest is designed strictly for public documentation that you are permitted to read, mirror, and keep locally.',
+      'No. DocHarvest includes zero telemetry, analytics, crash-reporting, or background update checks, and it never bypasses logins, paywalls, rate-limit gates, or CAPTCHAs. Capture requests public source URLs; the optional Playwright renderer may also contact linked third-party resources. Reading and searching an existing corpus use local files and SQLite. A completed capture can be read offline without requesting the source page again. Use DocHarvest only on public documentation you are permitted to read, mirror, and keep locally. Observe the source website’s terms of service and robots rules.',
   },
 ];

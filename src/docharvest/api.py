@@ -580,6 +580,7 @@ def capture(
         pages, provider_name, discovered_hint, failed_hint = \
             normalize_engine_result(raw, url)
         normalized_page_count = len(pages)
+        discovered = discovered_hint if discovered_hint is not None else engine_counts["discovered"]
 
         short_count = 0
         if min_content_chars:
@@ -644,8 +645,13 @@ def capture(
                         warnings.append("No content was captured for this source.")
                     else:
                         warnings.append(str(engine_error))
+                elif discovered == 0:
+                    # An explicit empty discovery is already an engine result.
+                    # A separate request can see a different response and
+                    # misclassify the completed capture as blocked.
+                    warnings.append("No content was captured for this source.")
                 else:
-                    # Detect reason for 0 pages when the engine did not report one
+                    # Legacy engines may not report a discovery result.
                     is_spa = False
                     is_blocked = False
                     try:
@@ -778,8 +784,6 @@ def capture(
         emit(ProgressEvent(kind="written", count=len(pages),
                            message=str(outcome.local_path or outcome.library_path)))
 
-        discovered = discovered_hint if discovered_hint is not None \
-            else engine_counts["discovered"]
         if discovered is not None:
             unaccounted = max(0, int(discovered) - normalized_page_count
                               - (failed_hint or engine_counts["failed"]))

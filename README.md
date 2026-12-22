@@ -4,7 +4,7 @@
 
 # DocHarvest
 
-### Compile any docs portal into context your agent can verify
+### Turn supported public docs into context your agent can verify
 
 **CLI + Universal Skill first.** MCP is optional when you need a live tool surface.
 
@@ -12,10 +12,10 @@
 |---:|---:|---:|
 | full OpenAlgo capture, 2026-11-13 | local output | pages/, book.md, llms.txt, llms-full.txt, PDF |
 
-[![Version: 11.7.0](https://img.shields.io/badge/version-11.7.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
+[![Version: 11.8.0](https://img.shields.io/badge/version-11.8.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1107 passing](https://img.shields.io/badge/tests-1107%20passing%20(2026--12--18)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Tests: 1132 passing](https://img.shields.io/badge/tests-1132%20passing%20(2026--12--22)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash
@@ -33,17 +33,17 @@ pip install docharvest && docharvest capture https://docs.example.com/
 
 **Your coding agent doesn't read documentation — it reads web pages.** Navbars, cookie banners, search modals, and footer scripts make up **most of a raw page's bytes** before a single API fact arrives. Chunks captured without source URLs make hallucinations unfalsifiable, and per-page cloud scraping API bills spike the moment you index a real documentation portal.
 
-**DocHarvest** (package: `docharvest`) compiles any technical documentation site into a pristine, structured local knowledge base with verifiable SHA-256 provenance:
+**DocHarvest** (package: `docharvest`) captures supported public documentation sites into a structured local knowledge base with verifiable SHA-256 provenance:
 
 - ⚡ **One-Pass Capture**: 470 pages from a live portal in 76.4 seconds (2026-11-13), written straight into SQLite FTS5 BM25 search and the concept graph.
 - 🎯 **Noise Stripped, Provenance Kept**: Removes boilerplate DOM trees, sidebars, anchor spam and tracking wrappers, and keeps each page's source URL and SHA-256 content hash so a citation can be checked later (`docs/CLAIMS.md`).
 - 📐 **OpenSpec SDD Native**: Integrated spec-driven development harnesses and prompt commands (`opsx-*`) across 17 documented agent harness directories.
-- 🖥️ **Universal Desktop & Browser GUI**: Seamless native window with zero-dependency standalone HTTP/SSE browser fallback across any default system browser.
+- 🖥️ **Universal Desktop & Browser GUI**: Pywebview desktop window with a local HTTP/SSE browser fallback.
 - 🧠 **Universal Agent Skill (`SKILL.md`)**: Bundled, harness-neutral intelligence that equips 17 documented harness directories (Cursor, Claude Code, Windsurf, Gemini CLI, Oh My Pi, Codex and more) with self-orchestrated harvesting and retrieval workflows via a single install command (`docharvest skill install docharvest -o <dir>`).
-- 🔌 **Native FastMCP v2 Server**: 12 zero-friction tools in an opt-in full profile, with a smaller default profile for lower schema cost; MCP Resources (`docs://{domain}/book`), and MCP Prompts over stdio.
+- 🔌 **Native FastMCP v2 Server**: 12 tools in the default full profile, with an optional five-tool minimal profile; MCP Resources (`docs://{domain}/book`), and MCP Prompts over stdio.
 - 🔒 **Deterministic SHA-256 Provenance**: Every page is stored with an exact SHA-256 content hash in YAML frontmatter for caching, version diffing, and citation verification.
 
-Whether you are feeding 500-page API manuals to **Cursor / Claude Code**, building vector RAG pipelines with **LangChain & LlamaIndex**, reading offline on an airplane, or archiving technical libraries — every capture ends in the same verifiable shape: clean markdown ready for your agent or your bookshelf.
+Whether you are feeding 500-page API manuals to **Cursor / Claude Code**, building vector RAG pipelines with **LangChain & LlamaIndex**, reading offline on an airplane, or archiving technical libraries — a successful capture produces a verifiable local document set: clean markdown ready for your agent or your bookshelf.
 
 ---
 
@@ -60,7 +60,7 @@ docharvest capture https://docs.openalgo.in/ --rag --pdf
 docharvest skill install docharvest -o .cursor/skills     # or .claude/skills, .agents/skills...
 ```
 
-No API key. No account. No telemetry. When the command finishes you own a `book.md`, an `llms.txt`, an `llms-full.txt`, a RAG JSONL dataset, and a printable PDF — all local, all MIT. Full install paths (standalone `.exe`, uvx, optional extras) are in [Quick Start](#-quick-start).
+No DocHarvest API key or account is required. Capture requests go to the source site; optional browser rendering may also load resources from other hosts. When the command finishes you own a `book.md`, an `llms.txt`, an `llms-full.txt`, a RAG JSONL dataset, and a printable PDF — stored locally. DocHarvest is MIT-licensed; the captured material retains its source terms. Full install paths (standalone `.exe`, uvx, optional extras) are in [Quick Start](#-quick-start).
 
 ---
 
@@ -87,8 +87,8 @@ DocHarvest features dedicated, priority-ordered parsers that extract clean artic
 
 ## 🌟 Key Capabilities
 
-- 🤖 **Zero-Noise LLM Context**: Auto-detects 8 documentation frameworks, probes native `.md` endpoints, and cleans DOM trees (method and measurements in `docs/CLAIMS.md`).
-- 📦 **Five-Part Output Contract**: Every capture yields a modular `pages/` tree with SHA-256 YAML frontmatter, a consolidated `book.md` with TOC, `llms.txt`, a full-content `llms-full.txt`, and search index records.
+- 🤖 **Cleaned Documentation for LLMs**: Auto-detects 8 documentation frameworks, probes native `.md` endpoints, and cleans DOM trees (method and measurements in `docs/CLAIMS.md`).
+- 📦 **Local Capture Outputs**: A successful capture writes a modular `pages/` tree with SHA-256 YAML frontmatter, a consolidated `book.md` with TOC, `llms.txt`, a full-content `llms-full.txt`, and records for the local search index.
 - 🚀 **Export Studio & Local Search**: RAG JSONL for vector databases, pure-Python PDF handbooks (`fpdf2`, zero C-dependencies), and AST markdown chunks — all indexed into embedded SQLite FTS5 BM25 search.
 - 🔌 **Native FastMCP v2 Server**: `docharvest mcp` exposes all 12 tools plus 2 resource templates and 2 prompts over stdio (the `full` profile is the default); `docharvest mcp --profile minimal` trims the schema to the core capture/retrieval path. Crash-safe atomic storage and semver snapshot diffing included.
 
@@ -336,10 +336,21 @@ Tool profiles are documented in [`docs/TOOL_PROFILES.md`](docs/TOOL_PROFILES.md)
      verify ownership of the PyPI package `docharvest`. Do not remove or
      reformat: publishing via mcp-publisher fails without it. -->
 
+### Harness compatibility
+
+The [harness catalog](docs/data/harnesses.json) separates client-specific setup from
+discovery-only entries and shared skill paths. It contains 108 client records plus
+one shared-path Universal entry, not 109 tested integrations. Its 19 CC Switch and
+85 Skillshare source entries overlap. The `init --client` menu has 41 selectable route IDs (30 existing plus 11 additions). These include automatic config writers, client commands, and manual setup instructions. Catalog discovery alone does not install a connection, and the route count does not indicate live verification.
+
+Run `docharvest init --catalog` to print the packaged catalog as JSON without
+reading or changing client configuration. The package includes one bundled
+`docharvest` skill, shared across documented skill paths.
+
 ### All 12 Native MCP Tools
 
 1. `download_docs(url, max_pages=None, workers=8, path_scope=[], exclude_paths=[], site_versions=None, output_mode="both")`
-   Captures any documentation URL into Markdown, `book.md`, `llms.txt`, and `llms-full.txt`.
+   Captures supported documentation URLs into Markdown, `book.md`, `llms.txt`, and `llms-full.txt`.
 2. `search_docs(query, domain=None, limit=10, max_tokens=2000)`
    Full-text search across downloaded documentation via SQLite FTS5 BM25; `max_tokens` bounds total returned snippets.
 3. `find_docs(query, limit=10)`
@@ -369,7 +380,7 @@ Tool profiles are documented in [`docs/TOOL_PROFILES.md`](docs/TOOL_PROFILES.md)
 
 ---
 
-### Zero-Setup MCP Configuration Snippets (14 Documented · 30 via `docharvest init`)
+### MCP Configuration Snippets (14 Examples · 41 Selectable Init Routes)
 
 #### 1. Claude Code
 ```bash
@@ -587,9 +598,9 @@ print(f"Manifest:  {result.manifest_file}")
 
 ## 🧪 Test Suite & Quality Benchmarks
 
-DocHarvest is continuously tested across Windows, Linux, and macOS:
+DocHarvest runs its Python CI matrix on Windows and Linux (Python 3.10–3.13). macOS is a release-build target:
 
-- **The full suite is green** (badge above, dated): engine discovery, BFS crawling, provider extraction, storage safety, DocGraph semantic search, MCP v2 tools, the desktop GUI bridge, and the showcase's own content contracts. Reproduce with `uv run pytest`.
+- **The recorded CI suite has no failures** (dated badge above; skipped tests are tracked separately): engine discovery, BFS crawling, provider extraction, storage safety, DocGraph semantic search, MCP v2 tools, the desktop GUI bridge, and the showcase's own content contracts. Reproduce with `uv run pytest`.
 - **Numbers nobody regenerates go stale, so these are generated.** `docs/lib/stats.ts` feeds the showcase, and `node docs/scripts/sync-stats.mjs --run` is the only supported way to change them — the site, this file and the real suite are kept in step, and a run with failures is published as failures rather than rounded away.
 - **Coverage**: `uv run pytest --cov=docharvest` (see the CI job for the current figure).
 - **Windows CRLF Safe**: All link and boilerplate stripping routines are cross-platform normalized against Windows CRLF and Unix LF linebreaks.

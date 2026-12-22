@@ -70,6 +70,55 @@ _CLIENTS: dict[str, ClientSpec] = {
     "kiro": ClientSpec("kiro", "json", (".kiro/settings/mcp.json",), deeplink_host="kiro"),
     "kilo-code": ClientSpec("kilo-code", "a_prime", ("~/.config/kilo/kilo.jsonc",), key="mcp"),
     "opencode": ClientSpec("opencode", "a_prime", ("opencode.json",), key="mcp"),
+    "pi": ClientSpec("pi", "json", (".pi/mcp.json",), supports_remote=False),
+    "kimi-code": ClientSpec("kimi-code", "json", (".kimi-code/mcp.json",), supports_remote=False),
+    "minimax-code": ClientSpec("minimax-code", "json", (".mcp.json",), supports_remote=False),
+    "omp": ClientSpec("omp", "json", (".omp/mcp.json",), supports_remote=False),
+    "openclaw": ClientSpec(
+        "openclaw", "command", (), supports_remote=False,
+        command_hint="openclaw mcp add docharvest --command docharvest --arg mcp",
+    ),
+    "codebuddy": ClientSpec(
+        "codebuddy", "command", (), supports_remote=False,
+        command_hint="codebuddy mcp add --scope project docharvest -- docharvest mcp",
+    ),
+    "qoder": ClientSpec(
+        "qoder", "command", (), supports_remote=False,
+        command_hint="qoder mcp add docharvest -- docharvest mcp",
+    ),
+    "hermes": ClientSpec(
+        "hermes", "manual", (), supports_remote=False,
+        command_hint=(
+            "Merge this entry into mcp_servers in ~/.hermes/config.yaml "
+            "(do not replace the file):\n"
+            "mcp_servers:\n  docharvest:\n    command: docharvest\n    args: [mcp]"
+        ),
+    ),
+    "deepseek-harness": ClientSpec(
+        "deepseek-harness", "manual", (), supports_remote=False,
+        command_hint=(
+            "Open MCP settings in the intended DeepSeek Harness profile. "
+            "Add a local stdio server named docharvest, command docharvest, "
+            "argument mcp. Confirm the profile and tool permissions."
+        ),
+    ),
+    "workbuddy": ClientSpec(
+        "workbuddy", "manual", (), supports_remote=False,
+        command_hint=(
+            "Use WorkBuddy's custom MCP connector setup (connector-meta.json "
+            "and mcp.json). Define exactly one server in mcp.json:\n"
+            '{"mcpServers":{"docharvest":{"type":"stdio","command":"docharvest","args":["mcp"]}}}\n'
+            "Use a local connector environment with DocHarvest installed."
+        ),
+    ),
+    "zcode": ClientSpec(
+        "zcode", "manual", (), supports_remote=False,
+        command_hint=(
+            "In a trusted ZCode workspace, open Settings > MCP Servers (MCP Services) and add a "
+            "local stdio server: name docharvest, command docharvest, "
+            "arguments [mcp]. Review trust before enabling."
+        ),
+    ),
     "posit": ClientSpec("posit", "a_prime", ("~/.posit/assistant/settings.json",), key="mcpServers"),
     "codex": ClientSpec("codex", "toml", ("~/.codex/config.toml",), key="mcp_servers"),
     "mistral-vibe": ClientSpec("mistral-vibe", "toml", ("~/.vibe/config.toml",), key="mcp_servers"),
@@ -93,6 +142,11 @@ _ALIASES = {
     "kilo": "kilo-code",
     "zoo": "zoo-code",
     "amazon-q": "amazon-q-cli",
+    "oh-my-pi": "omp",
+    "hermes-agent": "hermes",
+    "dsh": "deepseek-harness",
+    "codebuddy-cli": "codebuddy",
+    "qoder-cli": "qoder",
 }
 
 
@@ -116,8 +170,8 @@ def _local_payload(client: ClientSpec, spec: ServerSpec) -> dict[str, object]:
     if spec.remote:
         raise ValueError("A remote ServerSpec cannot be rendered as a local config")
     payload: dict[str, object] = {}
-    if client.name == "vscode":
-        # VS Code requires an explicit transport discriminator.
+    if client.name in {"vscode", "omp"}:
+        # VS Code and OMP accept an explicit stdio transport discriminator.
         payload["type"] = "stdio"
     payload["command"] = spec.command
     if spec.args:
@@ -177,7 +231,8 @@ def _strip_jsonc(text: str) -> str:
         elif text[i : i + 2] == "/*":
             end = text.find("*/", i + 2)
             if end == -1:
-                break
+                raise ValueError("Existing configuration has an unterminated JSONC comment")
+            out.append(" ")
             for c in text[i : end + 2]:
                 if c == "\n":
                     out.append("\n")
@@ -213,6 +268,9 @@ def _strip_jsonc(text: str) -> str:
             while k < m and cleaned[k] in " \t\r\n":
                 k += 1
             if k < m and cleaned[k] in "}]":
+                previous = next((c for c in reversed(result) if not c.isspace()), "")
+                if previous in {"", "{", "[", ","}:
+                    raise ValueError("Existing configuration has invalid JSONC comma placement")
                 j += 1
                 continue
             result.append(ch)
@@ -224,12 +282,63 @@ def _strip_jsonc(text: str) -> str:
     return "".join(result)
 
 
+def _reject_constant(value: str) -> None:
+    raise ValueError("Existing configuration contains a non-standard JSON number")
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Existing configuration contains a duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _jsonc_objects(text: str, key: str) -> tuple[int | None, int | None]:
+    """Locate root and selected root-member opening braces in original text."""
+    decoder = json.JSONDecoder()
+    stack: list[str] = []
+    root_at = nested_at = None
+    previous_key = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if text[i:i + 2] == "//":
+            while i < len(text) and text[i] not in "\r\n":
+                i += 1
+            continue
+        if text[i:i + 2] == "/*":
+            i = text.index("*/", i + 2) + 2
+            continue
+        if ch == '"':
+            value, end = decoder.raw_decode(text, i)
+            if len(stack) == 1:
+                previous_key = value
+            i = end
+            continue
+        if ch == "{":
+            if not stack:
+                root_at = i
+            elif len(stack) == 1 and previous_key == key:
+                nested_at = i
+            stack.append(ch)
+        elif ch == "[":
+            stack.append(ch)
+        elif ch in "}]":
+            stack.pop()
+        elif ch == "," and len(stack) == 1:
+            previous_key = None
+        i += 1
+    return root_at, nested_at
+
+
 def _parse_json(text: str, *, jsonc: bool = False) -> dict[str, object]:
     if not text.strip():
         return {}
     raw = _strip_jsonc(text) if jsonc else text
     try:
-        value = json.loads(raw)
+        value = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except json.JSONDecodeError as exc:
         raise ValueError(f"Existing configuration is not valid JSON{'C' if jsonc else ''}: {exc}") from exc
     if not isinstance(value, dict):
@@ -244,18 +353,47 @@ def _render_json(
     *,
     force: bool = False,
 ) -> str:
-    data = _parse_json(existing or "", jsonc=client.family == "a_prime")
+    jsonc = client.family == "a_prime"
+    data = _parse_json(existing or "", jsonc=jsonc)
+    had_key = client.key in data
+    root_nonempty = bool(data)
     root = data.setdefault(client.key, {})
     if not isinstance(root, dict):
         raise ValueError(f"Configuration key {client.key!r} must contain an object")
-    if "docharvest" in root and not force:
+    new_entry = (
+        _a_prime_payload(spec) if jsonc else _standard_payload(client, spec)
+    )
+    if client.name == "omp" and isinstance(data.get("disabledServers"), list) and "docharvest" in data["disabledServers"]:
+        raise ValueError("docharvest is disabled in this configuration; enable it explicitly in OMP")
+    replacing = "docharvest" in root
+    if replacing and root["docharvest"] == new_entry:
+        return existing or ""
+    if replacing and not force:
         raise ValueError(
             "docharvest is already registered in this configuration; "
             "use --force to replace the existing entry"
         )
-    root["docharvest"] = (
-        _a_prime_payload(spec) if client.family == "a_prime" else _standard_payload(client, spec)
-    )
+    if replacing and jsonc:
+        try:
+            _parse_json(existing or "")
+        except ValueError:
+            raise ValueError(
+                "Cannot safely replace a conflicting JSONC entry; edit that entry in the client"
+            ) from None
+    had_entries = bool(root)
+    root["docharvest"] = new_entry
+    if jsonc and existing and existing.strip() and not replacing:
+        root_at, nested_at = _jsonc_objects(existing, client.key)
+        index = nested_at if had_key else root_at
+        if index is None:
+            raise ValueError("Cannot safely locate the JSONC insertion point")
+        fragment = {"docharvest": new_entry} if had_key else {client.key: root}
+        member = json.dumps(fragment, ensure_ascii=False)[1:-1]
+        comma = "," if (had_entries if had_key else root_nonempty) else ""
+        inserted = existing[:index + 1] + "\n  " + member + comma + "\n" + existing[index + 1:]
+        if _parse_json(inserted, jsonc=True) != data:
+            raise ValueError("Cannot safely insert into JSONC without changing existing values")
+        return inserted
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -269,15 +407,50 @@ def _toml_value(value: object) -> str:
     raise TypeError(f"Unsupported TOML value: {value!r}")
 
 
+def _parse_toml(text: str) -> dict:
+    try:
+        import tomllib
+    except ImportError:
+        try:
+            import tomli as tomllib
+        except ImportError:
+            raise ValueError("Cannot safely validate existing TOML without tomllib or tomli") from None
+    try:
+        return tomllib.loads(text)
+    except ValueError:
+        raise ValueError("Existing or rendered configuration is not valid TOML") from None
+
+
 def _render_toml(
     client: ClientSpec, spec: ServerSpec, existing: str | None, *, force: bool = False
 ) -> str:
     text = (existing or "").rstrip()
-    duplicate = re.compile(r"(?ms)^\[mcp_servers\.docharvest\]\s*$.*?(?=^\[|\Z)")
-    if duplicate.search(text):
+    # A real parser guards against alternative table spellings, duplicate
+    # keys and changes to unrelated settings. Without one, leave TOML edits
+    # to the client rather than attempting an unverifiable write.
+    data = _parse_toml(existing or "")
+    root = data.setdefault(client.key, {})
+    if not isinstance(root, dict):
+        raise ValueError(f"Configuration key {client.key!r} must contain a table")
+    expected = _standard_payload(client, spec)
+    if not spec.remote:
+        expected["args"] = list(spec.args)
+    if "docharvest" in root:
+        if root["docharvest"] == expected:
+            return existing or ""
         if not force:
             raise ValueError("docharvest is already registered in this TOML file; use --force to replace it")
-        text = duplicate.sub("", text).rstrip()
+        duplicate = re.compile(r"(?ms)^\[mcp_servers\.docharvest\]\s*$.*?(?=^\[|\Z)")
+        match = duplicate.search(text)
+        if match is None:
+            raise ValueError("Cannot safely replace this TOML registration; edit it in the client")
+        # Refuse if the removed block contains comments, nested sections or
+        # alternate representations not captured by a plain isolated table.
+        if "#" in match.group(0):
+            raise ValueError("Cannot safely replace a TOML registration with comments; edit it in the client")
+        text = text[:match.start()] + text[match.end():]
+        text = text.rstrip()
+    root["docharvest"] = expected
     text += "\n\n" if text else ""
     if spec.remote:
         lines = ["[mcp_servers.docharvest]", f"url = {_toml_value(spec.url or '')}"]
@@ -289,7 +462,10 @@ def _render_toml(
         ]
         if spec.env:
             lines.append(f"env = {_toml_value(spec.env)}")
-    return text + "\n".join(lines) + "\n"
+    rendered = text + "\n".join(lines) + "\n"
+    if _parse_toml(rendered) != data:
+        raise ValueError("Cannot safely modify TOML without changing unrelated settings")
+    return rendered
 
 
 def _yaml_scalar(value: object) -> str:
@@ -298,6 +474,41 @@ def _yaml_scalar(value: object) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(_yaml_scalar(v) for v in value) + "]"
     raise TypeError(f"Unsupported YAML value: {value!r}")
+
+
+def _guard_yaml(text: str, root_key: str) -> None:
+    """Accept only the simple block-mapping subset handled by this writer.
+
+    There is no YAML parser in the base dependency set. Refuse aliases,
+    quoted keys, directives, block scalars, complex flow mappings, and
+    ambiguous indentation rather than guessing their meaning.
+    """
+    mapping = re.compile(r"^( *)(?:- +)?([A-Za-z0-9_.-]+):(?: +(.+)| *)$")
+    top_keys: set[str] = set()
+    child_keys: set[str] = set()
+    active = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = mapping.match(line)
+        if match is None:
+            raise ValueError("Cannot safely merge this YAML representation; use the client's native editor")
+        indentation, key, value = match.groups()
+        value = (value or "").strip()
+        if value.startswith(("&", "*", "!", "|", ">", "{")) and value != "{}":
+            raise ValueError("Cannot safely merge complex YAML values; use the client's native editor")
+        if not indentation:
+            if key in top_keys:
+                raise ValueError("Existing YAML contains a duplicate root key")
+            top_keys.add(key)
+            active = key
+        elif active == root_key:
+            if len(indentation) < 2 or (len(indentation) > 2 and not child_keys) or line.startswith("  - "):
+                raise ValueError("Cannot safely merge this YAML server mapping")
+            if len(indentation) == 2:
+                if key in child_keys:
+                    raise ValueError("Existing YAML contains a duplicate server key")
+                child_keys.add(key)
 
 
 def _render_yaml(
@@ -319,6 +530,7 @@ def _render_yaml(
             entry_lines.extend(f"      {key}: {_yaml_scalar(value)}" for key, value in spec.env.items())
 
     raw = (existing or "").rstrip()
+    _guard_yaml(raw, client.key)
     if not raw:
         return "\n".join([client.key + ":", *entry_lines]) + "\n"
 
@@ -333,7 +545,7 @@ def _render_yaml(
         if remainder.startswith("#") or remainder == "":
             key_idx = idx
             break
-        if remainder == "{}" or remainder.startswith("{} #") or remainder.startswith("{}#"):
+        if remainder == "{}":
             lines[idx] = f"{client.key}:"
             key_idx = idx
             break
@@ -342,9 +554,7 @@ def _render_yaml(
     if key_idx is None:
         duplicate = re.compile(r"(?ms)^  docharvest:\s*$.*?(?=^(?:\S|  \S)|\Z)")
         if duplicate.search(raw):
-            if not force:
-                raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
-            raw = duplicate.sub("", raw).rstrip()
+            raise ValueError("Cannot safely merge a docharvest key outside the expected YAML mapping")
         prefix = (raw + "\n") if raw else ""
         return prefix + "\n".join([client.key + ":", *entry_lines]) + "\n"
 
@@ -360,8 +570,6 @@ def _render_yaml(
     while j < block_end:
         dm = dup_re.match(lines[j])
         if dm:
-            if not force:
-                raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
             indent_len = len(dm.group(1))
             sub_end = j + 1
             while sub_end < block_end:
@@ -373,6 +581,12 @@ def _render_yaml(
                     sub_end += 1
                     continue
                 break
+            if lines[j:sub_end] == entry_lines:
+                return existing or ""
+            if not force:
+                raise ValueError("docharvest is already registered in this YAML file; use --force to replace it")
+            if any("#" in line for line in lines[j:sub_end]):
+                raise ValueError("Cannot safely replace a commented YAML entry; use the client's native editor")
             del lines[j:sub_end]
             block_end -= sub_end - j
             continue
@@ -394,6 +608,8 @@ def render_config(
     force: bool = False,
 ) -> str:
     """Render a merged client config without touching the filesystem."""
+    if spec.remote and not client.supports_remote:
+        raise ValueError(f"{client.name} route only supports local stdio registrations")
     if client.family in {"json", "a_prime"}:
         return _render_json(client, spec, existing, force=force)
     if client.family == "toml":
@@ -427,6 +643,13 @@ def target_path(client: ClientSpec, *, cwd: Path | None = None) -> Path | None:
     """Return the first writable path, or ``None`` for UI/command clients."""
     if not client.paths:
         return None
+    if client.name == "kilo-code":
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        entries = tuple(config_home / "kilo" / name for name in ("kilo.json", "kilo.jsonc", "config.json"))
+        existing = [p for p in entries if p.exists() or p.is_symlink()]
+        if len(existing) > 1:
+            raise InstallError("Multiple Kilo configuration files exist; select the intended one with --path")
+        return existing[0] if existing else entries[1]
     base = (cwd or Path.cwd()).resolve()
     candidate = Path(client.paths[0]).expanduser()
     return candidate if candidate.is_absolute() else base / candidate
@@ -526,21 +749,6 @@ class Plan:
         return get_client(self.client).key
 
 
-def _parse_install_config(text: str, path: Path) -> dict:
-    if not text.strip():
-        return {}
-    try:
-        value = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise InstallError(
-            f"Existing configuration {path} is not valid JSON ({exc}); "
-            "leaving it untouched."
-        ) from exc
-    if not isinstance(value, dict):
-        raise InstallError(f"Configuration root in {path} must be an object.")
-    return value
-
-
 def plan(
     client: str,
     *,
@@ -556,7 +764,9 @@ def plan(
     client = client.strip().lower()
     spec = spec or ServerSpec()
     client_spec = get_client(client)
-    if workspace:
+    if path is not None:
+        target = Path(path).expanduser()
+    elif workspace:
         if client_spec.name == "claude-desktop":
             # Claude Desktop has no project-scoped config; its static table
             # path is Unix-only, so use the OS-aware resolver even when the
@@ -566,12 +776,12 @@ def plan(
             target = target_path(client_spec, cwd=Path(cwd) if cwd is not None else None)
             if target is None:
                 raise InstallError(f"{client} has no writable configuration path")
-    elif path is not None:
-        target = Path(path)
     else:
         target = client_path(client, home=home, cwd=cwd, platform=platform)
 
-    existing = target.read_text(encoding="utf-8") if target.exists() else None
+    target = target.absolute()
+    _guard_path(target)
+    existing = target.read_bytes().decode("utf-8") if target.exists() else None
     try:
         rendered = render_config(client_spec, spec, existing, force=force)
     except ValueError as exc:
@@ -579,36 +789,49 @@ def plan(
     return Plan(client=client, path=target, existing=existing, rendered=rendered, spec=spec)
 
 
-def verify(path: Path, client: str) -> None:
-    """Re-read *path* and assert the entry round-trips."""
-    client_name = client.strip().lower()
-    spec = get_client(client_name)
-    data = _parse_install_config(path.read_text(encoding="utf-8"), path)
-    entry = data.get(spec.key, {}).get("docharvest")
-    if not isinstance(entry, dict):
-        raise InstallError("Verification failed: docharvest entry missing after write.")
-    if entry.get("url"):
-        return
-    if spec.family == "a_prime":
-        command = entry.get("command")
-        if not isinstance(command, list) or command[:2] != ["docharvest", "mcp"]:
-            raise InstallError("Verification failed: unexpected command after write.")
-        return
-    if entry.get("command") != "docharvest":
-        raise InstallError("Verification failed: unexpected command after write.")
-    if list(entry.get("args") or []) != ["mcp"]:
-        raise InstallError("Verification failed: unexpected args after write.")
+def _guard_path(path: Path) -> None:
+    # Refuse links at the target or in its parent chain. In particular, an
+    # existing symlink must not be replaced by an atomic write.
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            raise InstallError("Refusing to write through a symbolic link")
+
+
+def verify(path: Path, client: str, spec: ServerSpec | None = None) -> None:
+    """Re-read *path* and assert the exact requested registration round-trips."""
+    client_spec = get_client(client)
+    spec = spec or ServerSpec()
+    try:
+        text = path.read_bytes().decode("utf-8")
+        data = (
+            _parse_toml(text) if client_spec.family == "toml"
+            else _parse_json(text, jsonc=client_spec.family == "a_prime")
+        )
+    except ValueError as exc:
+        raise InstallError("Verification failed: invalid configuration") from exc
+    root = data.get(client_spec.key)
+    expected = _a_prime_payload(spec) if client_spec.family == "a_prime" else _standard_payload(client_spec, spec)
+    if client_spec.family == "toml" and not spec.remote:
+        expected["args"] = list(spec.args)
+    if not isinstance(root, dict) or root.get("docharvest") != expected:
+        raise InstallError("Verification failed: unexpected DocHarvest registration after write.")
 
 
 def apply(plan: Plan) -> None:
-    """Write atomically, verify JSON, and restore the original bytes on failure."""
+    """Write atomically, reject stale plans, verify JSON and roll back on failure."""
+    _guard_path(plan.path)
     backup = plan.path.read_bytes() if plan.path.exists() else None
+    expected = plan.existing.encode("utf-8") if plan.existing is not None else None
+    if backup != expected:
+        raise InstallError("Configuration changed since planning; run the installer again.")
+    if not plan.changed:
+        return
     atomic_write_text(plan.path, plan.rendered)
     client = get_client(plan.client)
-    if client.family not in {"json", "a_prime"}:
+    if client.family not in {"json", "a_prime", "toml"}:
         return
     try:
-        verify(plan.path, plan.client)
+        verify(plan.path, plan.client, plan.spec)
     except Exception:
         if backup is None:
             try:

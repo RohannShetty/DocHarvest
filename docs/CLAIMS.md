@@ -3,7 +3,7 @@
 Every factual claim the showcase or README makes must appear here with the command, file
 or test that verified it. Benchmark measurements were recorded 2026-11-13 at tag v11.5.1
 (commit `9ab8d45`) and identity, contract, and discrepancy statuses were synchronized for
-**v11.7.0**. Where a doc disagreed with the code, the code wins and the resolution is
+**v11.8.0** (historical measurements retain their original dates). Where a doc disagreed with the code, the code wins and the resolution is
 recorded under **Discrepancies**.
 
 Reproduce with the repo virtualenv (`.venv/Scripts/python.exe`) and
@@ -15,8 +15,8 @@ land, never the product behaviour.
 
 | Claim | Verified by | Result | Date |
 |---|---|---|---|
-| Version is 11.7.0 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.7.0` (`tests/test_version_drift.py` enforces sync) | 2026-12-17 |
-| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.7.0 (package: docharvest)` | 2026-12-17 |
+| Version is 11.8.0 | `pyproject.toml:7`, `src/docharvest/__init__.py`, `docs/lib/version.ts`, `frontend/src/lib/version.ts`, `docs/package.json`, `frontend/package.json`, `server.json` | all seven say `11.8.0` (`tests/test_version_drift.py` enforces sync) | 2026-12-22 |
+| Installed CLI reports the same version | `docharvest --version` | `DocHarvest 11.8.0 (package: docharvest)` | 2026-12-22 |
 | Editable install points at this checkout | `.venv/Scripts/python.exe -c "import docharvest; print(docharvest.__file__)"` | `D:\gd-new\src\docharvest\__init__.py` | 2026-11-13 |
 | Historical v11.5.1 release binaries | `gh release view v11.5.1` | `docharvest-windows-latest.exe` 45,621,657 B, `docharvest-ubuntu-latest` 64,385,768 B, `docharvest-macos-latest` 42,582,992 B, `SHA256SUMS.txt` 277 B; published 2026-11-13T17:39:21Z | 2026-11-13 |
 | `uvx docharvest` works | not verified | **UNVERIFIED** — the sandbox denies the uv cache and `uv tools` lock (`EPERM`); no claim may be made | 2026-11-13 |
@@ -130,12 +130,10 @@ unverified in this environment; only the browser mode was confirmed.
 
 - `docharvest skill list` reports exactly **1 bundled skill**: `docharvest` ->
   `src/docharvest/skills/docharvest/SKILL.md`.
-- `src/docharvest/installers.py` registers **30 MCP client specs** (`_CLIENTS`, e.g.
-  `claude-desktop`, `claude-code`, `cursor`, `vscode`, `codex`, `opencode`, `goose`).
-- The README skill matrix documents **17 skill directories** across 17 named environments.
+- `src/docharvest/installers.py` exposes **41 selectable init route IDs** via `client_names()`: 30 existing routes and 11 additions. Automatic writers, client commands, and manual routes are separate modes; this is not a live verification count.
+- The README skill matrix documents **17 skill directories** across 17 named environments. The canonical catalog contains 108 client/surface records and one shared skill-path entry; discovery is not live verification.
 - The README and showcase (`docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`) document **14 client configs** (`STATS.harnesses = 14`).
-- `init --client` and `setup --client` accept different sets; `init` covers the 30-spec
-  registry, `setup` a short list (claude-code, claude-desktop, cursor, vscode, windsurf,
+- `init --client` and `setup --client` accept different sets; `init` covers 41 route IDs, and `setup` accepts a short list (claude-code, claude-desktop, cursor, vscode, windsurf,
   auto).
 
 ## 8. Performance and token measurement (2026-11-13)
@@ -189,7 +187,7 @@ writing to `~/.docharvest`.
   returns nothing; no update check or PyPI call. Hardcoded URLs are fixtures
   (`fixture.test`, `docs.example.com`, `example.com`, `api.other.dev`), the sitemap
   namespace, and localhost GUI ports.
-- "No network except the target site" holds for capture; GUI and MCP stay local.
+- The GUI and MCP entry points expose local interfaces, and capture writes into the local library. Capture fetches remote source content; optional browser rendering can also load third-party resources. No DocHarvest cloud account or service is required.
 
 ## 11. Discrepancies (code wins)
 
@@ -197,14 +195,11 @@ writing to `~/.docharvest`.
    claims with `470 pages / 76.4 s / 5 files per capture`, explicitly withdrawing any
    token-reduction multiple. Enforced by `tests/test_readme_contract.py`.
 2. **README client count & resource templates — RESOLVED / CLARIFIED:** The MCP sentence now
-   says `2 resource templates and 2 prompts`. `src/docharvest/installers.py:_CLIENTS`
-   registers **30** client specs (`README.md` heading cites `14 Documented · 30 via docharvest init`
-   while detailing **14** client config snippets, matching `docs/data/showcaseData.ts:DOC_HARVEST_CLIENTS`).
+   says `2 resource templates and 2 prompts`. The README has **14** client config examples, separate from the **41** selectable init route IDs exported by `src/docharvest/installers.py:client_names()`.
 3. **`docs/SEO_GUIDE.md` §3 metrics — RESOLVED:** Carries the measured `470 pages in 76.4s`
    capture, `reductionPct: 0` / no token-reduction claim, and unverified raw-page noise wording.
 4. **`docs/SEO_GUIDE.md` §3 client counts & §7 stale metric strip — RESOLVED (WP-D1):**
-   Updated to v2.1: §3 distinguishes `14` documented client configs, `30` `installers._CLIENTS`
-   specs, and `17` skill directories; §7 replaces the obsolete simulated-terminal / withdrawn
+   In the v2.1 SEO audit, §3 distinguished `14` documented client configs, the then-current `30` installer IDs, and `17` skill directories; §7 replaces the obsolete simulated-terminal / withdrawn
    metric strip copy with the live Hero index specimen, `hidden={!selected}` crawler-visible
    tab panels, walkthrough screenshots, and static subpages.
 5. **Showcase `"2 resources"` copy — RESOLVED (WP-C1):** `Proof.tsx`, `Connectivity.tsx`,
@@ -231,6 +226,16 @@ writing to `~/.docharvest`.
     `docs/FEATURE_AUDIT_ROADMAP.md` are internal historical planning/review documents that
     predate the 2026-11-13 audit; they are not published on the showcase site (`docs/out/`) or `README.md`.
 
+### Harness catalog coverage
+
+`docs/data/harnesses.json` lists 108 client records and one shared-path Universal
+entry (not a client). The 19 CC Switch and 85 Skillshare discovery entries overlap. The 41 selectable init route IDs are a separate count, not the number of live-tested clients. The package contains one bundled skill.
+`docharvest init --catalog` prints the packaged registry JSON to stdout without
+reading or changing client configuration.
+Route modes distinguish discovery, documented setup, conventional writers, and
+deep links. The catalog makes no live DocHarvest verification claim.
+`python scripts/sync-harnesses.py --check` verifies generated catalog consistency.
+
 ## 12. Still unverified — do not publish
 
 - `uvx docharvest` and the standalone executables on a clean machine.
@@ -240,7 +245,7 @@ writing to `~/.docharvest`.
 - Behaviour behind logins/CAPTCHAs and JS-rendered sites (`--render` needs Playwright,
   which is not installed in this environment).
 
-**Sandbox limits in this environment (not product limits).** Files under `docs/` can be
+**Historical sandbox limits for the v11.5.1 audit (not product limits).** Files under `docs/` can be
 edited through the audited file tools but not by `node`/shell writes, and `docs/media/`
 cannot be created here. Consequently: `sync-stats.mjs --run` cannot rewrite
 `docs/lib/stats.ts` (values were applied by hand from the measurements above), `next

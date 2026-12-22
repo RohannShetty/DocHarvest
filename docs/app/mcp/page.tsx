@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
 import React from 'react';
-import { SubpageShell } from '@/components/SubpageShell';
+import { GuideCode, GuideWorkspace } from '@/components/GuideWorkspace';
+import styles from '@/components/GuideWorkspace.module.css';
 import { MCP_PROMPTS, MCP_RESOURCES, MCP_TOOLS } from '@/data/mcpTools';
-import { CONNECT_PATHS, DOC_HARVEST_CLIENTS } from '@/data/showcaseData';
+import { CONNECT_PATHS } from '@/data/showcaseData';
 import { LLMS_URL, OG_IMAGE, SITE_ORIGIN } from '@/lib/site';
-import { PRODUCT_FACTS, STATS } from '@/lib/stats';
+import { PRODUCT_FACTS } from '@/lib/stats';
 
 const PAGE_URL = `${SITE_ORIGIN}mcp/`;
 
 export const metadata: Metadata = {
   title: 'DocHarvest MCP Server — 12 Stdio Tools, Resources & Prompts',
   description:
-    'FastMCP v2 stdio server reference for DocHarvest: 12 tools in the default full profile, 5 core tools in --profile minimal, 2 resource templates, 2 prompts, and configs for 14 AI coding clients.',
+    'FastMCP v2 stdio server reference for DocHarvest: 12 tools in the default full profile, 5 core tools in --profile minimal, 2 resource templates, 2 prompts, and client-specific configuration routes.',
   alternates: {
     canonical: PAGE_URL,
     types: { 'text/plain': LLMS_URL },
@@ -61,18 +62,19 @@ export default function McpPage() {
   const mcpConnect = CONNECT_PATHS[0];
 
   return (
-    <SubpageShell currentPath="/mcp/" breadcrumbLabel="MCP server">
+    <GuideWorkspace currentPath="/mcp/" breadcrumbLabel="MCP server">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_LD) }}
       />
 
-      <section className="border-b border-rule">
+      <section id="mcp-overview" className="border-b border-rule">
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
-          <p className="sheet-label text-match">Reference 01 — Model Context Protocol</p>
+          <p className="sheet-label text-match">Agent setup · Model Context Protocol</p>
           <h1 className="sheet-display mt-4 max-w-[18ch] text-ink">
-            Local documentation over stdio.
+            Connect your agent to local docs.
           </h1>
+          <p className="mt-4 max-w-[55ch] text-xl font-semibold text-ink">Choose a profile, connect a client, then look up a tool.</p>
           <p className="sheet-body mt-5 max-w-[64ch] text-lg">
             <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.9em] text-ink">
               docharvest mcp
@@ -90,22 +92,27 @@ export default function McpPage() {
             trims startup schema size to the {MINIMAL_COUNT} core capture and retrieval tools.
           </p>
 
+
+          <div className={styles.quick}>
+            <div><strong><a href="#connect">Connect a client</a></strong><span>Use the stdio config or generate it with the CLI.</span></div>
+            <div><strong><a href="#tool-reference">Look up a tool</a></strong><span>Check names, arguments, and return values.</span></div>
+          </div>
           <div className="mt-8 grid gap-px border border-rule-strong bg-rule-strong sm:grid-cols-4">
-            <div className="bg-bond p-5">
+            <div className="border-t border-rule py-4">
               <p className="sheet-label text-ink-3">Full profile (default)</p>
               <p className="sheet-num mt-2 text-2xl font-semibold text-match">{MCP_TOOLS.length} tools</p>
             </div>
-            <div className="bg-bond p-5">
+            <div className="border-t border-rule py-4">
               <p className="sheet-label text-ink-3">Minimal profile</p>
               <p className="sheet-num mt-2 text-2xl font-semibold text-ink">{MINIMAL_COUNT} tools</p>
             </div>
-            <div className="bg-bond p-5">
+            <div className="border-t border-rule py-4">
               <p className="sheet-label text-ink-3">Resource templates</p>
               <p className="sheet-num mt-2 text-2xl font-semibold text-ink">
                 {PRODUCT_FACTS.mcpResources} URIs
               </p>
             </div>
-            <div className="bg-bond p-5">
+            <div className="border-t border-rule py-4">
               <p className="sheet-label text-ink-3">Prompts</p>
               <p className="sheet-num mt-2 text-2xl font-semibold text-ink">
                 {PRODUCT_FACTS.mcpPrompts} prompts
@@ -115,60 +122,26 @@ export default function McpPage() {
         </div>
       </section>
 
-      <section className="border-b border-rule bg-bond-2">
-        <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
-          <div className="max-w-[62ch]">
-            <p className="sheet-label text-match">Registered tools</p>
-            <h2 className="sheet-head mt-3 text-ink">Every tool in src/docharvest/mcp/server.py</h2>
-            <p className="sheet-body mt-4">
-              Search and read operations query local SQLite FTS5 and disk files directly without
-              outbound network calls. Only{' '}
-              <code className="bg-bond px-1.5 py-0.5 font-mono text-[0.85em] text-ink">
-                download_docs
-              </code>{' '}
-              fetches from the target documentation host you pass.
-            </p>
-          </div>
-
-          <div className="mt-8 overflow-x-auto border-y border-rule-strong">
-            <table className="w-full min-w-[780px] border-collapse text-left">
-              <caption className="sr-only">DocHarvest FastMCP tool surface</caption>
-              <thead>
-                <tr className="border-b border-rule-strong">
-                  <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Tool</th>
-                  <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Profile</th>
-                  <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Parameters</th>
-                  <th scope="col" className="sheet-label py-4 text-ink-3">Behavior &amp; return value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {MCP_TOOLS.map((tool) => (
-                  <tr key={tool.name} className="border-b border-rule last:border-b-0">
-                    <th scope="row" className="py-4 pr-4 align-top font-mono text-sm font-semibold text-match">
-                      {tool.name}
-                    </th>
-                    <td className="py-4 pr-4 align-top font-mono text-xs text-ink-2">
-                      {tool.profile === 'minimal' ? 'minimal + full' : 'full'}
-                    </td>
-                    <td className="py-4 pr-4 align-top font-mono text-xs leading-relaxed text-ink">
-                      {tool.params}
-                    </td>
-                    <td className="sheet-body py-4 align-top text-sm">
-                      <span className="text-ink">{tool.summary}</span>{' '}
-                      <span className="text-ink-2">{tool.returns}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-b border-rule">
+      <section id="connect" className="border-b border-rule">
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
           <div className="grid gap-10 lg:grid-cols-2 lg:gap-14">
             <div>
+              <p className="sheet-label text-match">Client setup</p>
+              <h2 className="sheet-head mt-3 text-ink">One config or one command</h2>
+              <p className="sheet-body mt-4">
+                {mcpConnect.detail} Preview an installer route with{' '}
+                <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.85em] text-ink">docharvest setup --client &lt;name&gt;</code>.
+                Add <code>--apply</code> only when ready to write the configuration. For workspace setup, preview with{' '}
+                <code>docharvest init --client &lt;name&gt; --dry-run</code>. An agent that reads skills can use{' '}
+                <code>docharvest skill install docharvest -o &lt;dir&gt;</code>.
+              </p>
+              <GuideCode label="Example mcpServers JSON (client-specific)" value={mcpConnect.code} />
+              <p className="sheet-body mt-6">
+                Formats, paths, and evidence differ across clients.{' '}
+                <a className="font-semibold text-match underline underline-offset-4" href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/compatibility/`}>Find your client in the compatibility directory.</a>
+              </p>
+            </div>
+            <div id="resources" className="scroll-mt-28">
               <p className="sheet-label text-match">Resources &amp; prompts</p>
               <h2 className="sheet-head mt-3 text-ink">Resource templates and prompts</h2>
               <div className="mt-6 divide-y divide-rule border-y border-rule-strong">
@@ -188,37 +161,62 @@ export default function McpPage() {
                 ))}
               </div>
             </div>
-
-            <div>
-              <p className="sheet-label text-match">Client setup</p>
-              <h2 className="sheet-head mt-3 text-ink">One config or one command</h2>
-              <p className="sheet-body mt-4">
-                {mcpConnect.detail} Run{' '}
-                <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.85em] text-ink">
-                  docharvest init --client &lt;name&gt;
-                </code>{' '}
-                to write the config file for your client, or install the bundled skill into any of{' '}
-                {STATS.agentsShipped} harness directories with{' '}
-                <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.85em] text-ink">
-                  docharvest skill install docharvest -o &lt;dir&gt;
-                </code>
-                .
-              </p>
-              <pre className="mt-5 overflow-x-auto border border-rule-strong bg-bond-2 p-4 font-mono text-xs leading-relaxed text-ink">
-                <code>{mcpConnect.code}</code>
-              </pre>
-              <p className="sheet-label mt-6 text-ink-3">
-                {DOC_HARVEST_CLIENTS.length} documented client configurations
-              </p>
-              <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 font-mono text-xs text-ink-2">
-                {DOC_HARVEST_CLIENTS.map((client) => (
-                  <li key={client}>{client}</li>
-                ))}
-              </ul>
-            </div>
           </div>
         </div>
       </section>
-    </SubpageShell>
+
+      <section id="tool-reference" className="border-b border-rule bg-bond-2">
+        <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
+          <div className="max-w-[62ch]">
+            <p className="sheet-label text-match">Registered tools</p>
+            <h2 className="sheet-head mt-3 text-ink">Every tool in src/docharvest/mcp/server.py</h2>
+            <p className="sheet-body mt-4">
+              Search and read operations query local SQLite FTS5 and disk files directly without
+              outbound network calls. Only{' '}
+              <code className="bg-bond px-1.5 py-0.5 font-mono text-[0.85em] text-ink">
+                download_docs
+              </code>{' '}
+              fetches public source URLs. Optional browser rendering can also contact linked third-party resources.
+            </p>
+          </div>
+
+          <details className={styles.disclosure}>
+            <summary>Expand the complete tool reference</summary>
+            <div className={styles.tableScroll} role="region" aria-label="MCP tools and parameters" tabIndex={0}>
+              <table className="w-full min-w-[780px] border-collapse text-left">
+                <caption className="sr-only">DocHarvest FastMCP tool surface</caption>
+                <thead>
+                  <tr className="border-b border-rule-strong">
+                    <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Tool</th>
+                    <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Profile</th>
+                    <th scope="col" className="sheet-label py-4 pr-4 text-ink-3">Parameters</th>
+                    <th scope="col" className="sheet-label py-4 text-ink-3">Behavior &amp; return value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MCP_TOOLS.map((tool) => (
+                    <tr key={tool.name} className="border-b border-rule last:border-b-0">
+                      <th scope="row" className="py-4 pr-4 align-top font-mono text-sm font-semibold text-match">
+                        {tool.name}
+                      </th>
+                      <td className="py-4 pr-4 align-top font-mono text-xs text-ink-2">
+                        {tool.profile === 'minimal' ? 'minimal + full' : 'full'}
+                      </td>
+                      <td className="py-4 pr-4 align-top font-mono text-xs leading-relaxed text-ink">
+                        {tool.params}
+                      </td>
+                      <td className="sheet-body py-4 align-top text-sm">
+                        <span className="text-ink">{tool.summary}</span>{' '}
+                        <span className="text-ink-2">{tool.returns}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </section>
+    </GuideWorkspace>
   );
 }

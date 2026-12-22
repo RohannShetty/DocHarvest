@@ -62,3 +62,46 @@ def test_python_dash_m_propagates_exit_code(monkeypatch) -> None:
         assert exc.code == 7
     else:  # pragma: no cover - the assertion below is the real failure
         raise AssertionError("python -m docharvest did not raise SystemExit")
+
+
+def test_init_path_and_dry_run_do_not_reveal_credentials(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "selected.json"
+    target.write_text('{"mcpServers":{"old":{"env":{"TOKEN":"secret-test-value"}}}}')
+    assert main(["init", "--client", "pi", "--path", str(target), "--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert "secret-test-value" not in output
+    assert str(target) in output
+    assert "docharvest" in output
+    assert main(["init", "--client", "pi", "--path", str(target)]) == 0
+    assert not (tmp_path / ".pi").exists()
+    assert json.loads(target.read_text())["mcpServers"]["old"]["env"]["TOKEN"] == "secret-test-value"
+
+
+def test_native_recipes_print_without_writing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    cases = {
+        "openclaw": "openclaw mcp add docharvest --command docharvest --arg mcp",
+        "codebuddy": "codebuddy mcp add --scope project docharvest -- docharvest mcp",
+        "qoder": "qoder mcp add docharvest -- docharvest mcp",
+        "hermes": "mcp_servers:",
+        "dsh": "DeepSeek Harness profile",
+        "workbuddy": "custom MCP connector",
+        "zcode": "MCP Services",
+    }
+    for client, expected in cases.items():
+        assert main(["init", "--client", client]) == 0
+        assert expected in capsys.readouterr().out
+    assert not list(tmp_path.iterdir())
+
+
+def test_init_catalog_matches_packaged_registry_and_is_read_only(tmp_path, monkeypatch, capsys):
+    from docharvest.compatibility import load_registry
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--catalog"]) == 0
+    catalog = json.loads(capsys.readouterr().out)
+    assert catalog == load_registry()
+    assert len(catalog["harnesses"]) == 109
+    assert all(row["status"] in {"installer", "manual", "discovery"} for row in catalog["harnesses"])
+    assert not list(tmp_path.iterdir())

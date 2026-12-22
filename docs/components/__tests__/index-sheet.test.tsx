@@ -1,11 +1,14 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { IndexSheet } from '../IndexSheet';
 import { INDEX_PROVENANCE, INDEX_ROWS } from './sheetFixtures';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 /**
  * The signature interaction's contract: typing narrows the sheet to the lines
@@ -46,8 +49,8 @@ describe('IndexSheet filtering', () => {
     expect(renderedCount()).toBe(2);
   });
 
-  it('throttles the screen-reader live region behind a 300ms pause', async () => {
-    const user = userEvent.setup();
+  it('throttles the screen-reader live region behind a 300ms pause', () => {
+    vi.useFakeTimers();
     render(<IndexSheet rows={INDEX_ROWS} mode="full" provenance={INDEX_PROVENANCE} />);
 
     const live = () => screen.getByTestId('index-live');
@@ -55,11 +58,15 @@ describe('IndexSheet filtering', () => {
     // Initial live text matches the full count
     expect(live().textContent).toMatch(/^3 of 3 rows/);
 
-    await user.type(screen.getByRole('combobox'), 'oauth');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'oauth' } });
     // Visual count updates immediately…
     expect(screen.getByTestId('index-count').textContent).toMatch(/^2 of 3 rows/);
-    // …but the live region still holds the stale value until the debounce fires
+    // …but the live region still holds the stale value until the debounce fires.
     expect(live().textContent).toMatch(/^3 of 3 rows/);
+    act(() => { vi.advanceTimersByTime(299); });
+    expect(live().textContent).toMatch(/^3 of 3 rows/);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(live().textContent).toMatch(/^2 of 3 rows/);
   });
 
   it('clears the query on Escape and blurs on second Escape', async () => {

@@ -1,0 +1,2921 @@
+{
+  "schema_version": 1,
+  "harnesses": [
+    {
+      "id": "adal",
+      "name": "AdaL",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.adal/skills",
+        ".adal/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "universal",
+      "name": "Universal",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "shared-directory",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": false,
+      "native_scope": null,
+      "lifecycle": "not-applicable",
+      "known_limits": []
+    },
+    {
+      "id": "amp",
+      "name": "Amp",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://ampcode.com/docs/customize/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "aliases": [],
+      "surfaces": [
+        "Desktop",
+        "IDE"
+      ],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "antigravity"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.gemini/config/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": ".gemini/skills (grouped row; verify current path)",
+      "evidence": [
+        "https://antigravity.google/docs/mcp/?tab=ide",
+        "https://antigravity.google/docs/mcp/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Desktop and IDE with separate CLI configuration.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "antigravity-cli",
+      "name": "Antigravity CLI",
+      "aliases": [],
+      "surfaces": [
+        "CLI"
+      ],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.gemini/antigravity-cli/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://antigravity.google/docs/mcp/?tab=cli"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "unknown",
+      "known_limits": [
+        "Uses its own configuration path; do not reuse the IDE or Gemini CLI file."
+      ]
+    },
+    {
+      "id": "aiderdesk",
+      "name": "AiderDesk",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.aider-desk/skills",
+        ".aider-desk/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "astrbot",
+      "name": "AstrBot",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.astrbot/data/skills",
+        "data/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "augment",
+      "name": "Augment",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.augment/skills",
+        ".augment/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "autohand-code",
+      "name": "Autohand Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.autohand/skills",
+        ".autohand/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "bob",
+      "name": "Bob",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.bob/skills",
+        ".bob/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "claude-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.claude/skills",
+        ".claude/skills"
+      ],
+      "documented_skill_path": ".claude/skills",
+      "evidence": [
+        "https://code.claude.com/docs/en/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Claude Code, not Claude Desktop.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "claw",
+      "name": "Claw Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.claw/skills",
+        ".claw/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codearts",
+      "name": "CodeArts",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.codeartsdoer/skills",
+        ".codeartsdoer/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.cline/skills",
+        ".cline/skills"
+      ],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [
+        "https://github.com/cline/cline/tree/main/apps/vscode/src/services/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codebuddy",
+      "name": "CodeBuddy CLI",
+      "aliases": [
+        "codebuddy-cli"
+      ],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "codebuddy"
+      ],
+      "setup_mode": "command",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".codebuddy/skills",
+        "~/.codebuddy/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.codebuddy/skills",
+        ".codebuddy/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://www.codebuddy.ai/docs/cli/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "codestudio",
+      "name": "Code Studio",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.codestudio/skills",
+        ".codestudio/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "comate",
+      "name": "COMATE",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.comate/skills",
+        ".comate/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "codex"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [
+        "https://learn.chatgpt.com/docs/extend/mcp?surface=cli",
+        "https://developers.openai.com/codex/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Codex CLI; local runtime must see the executable.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "commandcode",
+      "name": "Cmd Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.commandcode/skills",
+        ".commandcode/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "continue",
+      "name": "Continue",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "continue"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.continue/skills",
+        ".continue/skills"
+      ],
+      "documented_skill_path": ".agents/skills (legacy)",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "copilot",
+      "name": "Copilot",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.copilot/skills",
+        ".github/skills"
+      ],
+      "documented_skill_path": ".github/skills (Workspace row, unverified)",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "cortex",
+      "name": "Cortex",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.snowflake/cortex/skills",
+        ".cortex/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "crow",
+      "name": "Crow",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "crush",
+      "name": "Crush",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/crush/skills",
+        ".crush/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "cuga",
+      "name": "CUGA",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "—",
+        ".cuga/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/cuga-project/cuga-agent/blob/main/docs/readme/configuration-guide.md#agent-skills"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "cursor"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.cursor/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": ".cursor/skills",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "deepagents",
+      "name": "Deep Agents",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.deepagents/agent/skills",
+        ".deepagents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "deepseek-harness",
+      "name": "DeepSeek Harness",
+      "aliases": [
+        "dsh"
+      ],
+      "surfaces": [
+        "Web",
+        "Desktop",
+        "CLI"
+      ],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "deepseek-harness"
+      ],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.dsh/skills",
+        ".dsh/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-manager/README.md",
+        "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/mcp.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": [
+        "Use the MCP settings of the active profile; Web and Desktop are distinct."
+      ]
+    },
+    {
+      "id": "devin",
+      "name": "Devin",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/devin/skills",
+        ".devin/skills"
+      ],
+      "documented_skill_path": "devin/ or legacy .codeium/skills; verify",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "dexto",
+      "name": "Dexto",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "droid",
+      "name": "Droid",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.factory/skills",
+        ".factory/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.factory.ai/harness/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "firebender",
+      "name": "Firebender",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.firebender/skills",
+        ".firebender/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "forgecode",
+      "name": "ForgeCode",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/forge/skills",
+        ".forge/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "fx",
+      "name": "fx",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.fx/skills",
+        ".fx/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "gemini"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.gemini/skills",
+        ".gemini/skills"
+      ],
+      "documented_skill_path": ".gemini/skills (grouped row)",
+      "evidence": [
+        "https://geminicli.com/docs/tools/mcp-server/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Gemini CLI, not Antigravity.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "gitlab-duo",
+      "name": "GitLab Duo",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.gitlab/duo/skills",
+        "skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.gitlab.com/user/duo_agent_platform/customize/agent_skills/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "goose"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://block.github.io/goose/docs/guides/config-files/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "grok",
+      "name": "Grok Build",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "grok"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.grok/skills",
+        ".grok/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Grok Build CLI, not the Grok chat service.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes Agent",
+      "aliases": [
+        "hermes-agent"
+      ],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "hermes"
+      ],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        "~/.hermes/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.hermes/skills",
+        ".hermes/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/mcp.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "iflow",
+      "name": "iFlow",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.iflow/skills",
+        ".iflow/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "jazz",
+      "name": "Jazz",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.jazz/skills",
+        "skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "jcode",
+      "name": "JCode",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.jcode/skills",
+        ".jcode/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "junie",
+      "name": "Junie",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "junie"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.junie/skills",
+        ".junie/skills"
+      ],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [
+        "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kilocode",
+      "name": "Kilo Code",
+      "aliases": [
+        "kilo",
+        "Kilo CLI"
+      ],
+      "surfaces": [
+        "CLI",
+        "VS Code"
+      ],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "kilo-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".kilo/skills",
+        "~/.kilo/skills",
+        "~/.agents/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.kilo/skills",
+        ".kilo/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://kilo.ai/docs/automate/mcp/using-in-kilo-code",
+        "https://kilo.ai/docs/automate/mcp/using-in-cli",
+        "https://kilo.ai/docs/code-with-ai/platforms/cli",
+        "https://kilo.ai/docs/customize/skills"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": [
+        "CLI writer uses the documented shared Kilo client config format; the VS Code extension has not been tested."
+      ]
+    },
+    {
+      "id": "kimchi",
+      "name": "Kimchi",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/kimchi/harness/skills",
+        ".kimchi/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kimi-code",
+      "name": "Kimi Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "kimi-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".kimi-code/skills",
+        "~/.kimi-code/skills",
+        "~/.agents/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.kimi-code/skills",
+        ".kimi-code/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/mcp.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "kiro"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.kiro/skills",
+        ".kiro/skills"
+      ],
+      "documented_skill_path": ".kiro/skills",
+      "evidence": [
+        "https://kiro.dev/docs/mcp/configuration/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kode",
+      "name": "Kode",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.kode/skills",
+        ".kode/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "letta",
+      "name": "Letta",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.letta/skills",
+        ".skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "lingma",
+      "name": "Lingma",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.lingma/skills",
+        ".lingma/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "mcpjam",
+      "name": "MCPJam",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.mcpjam/skills",
+        ".mcpjam/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "minimax-code",
+      "name": "MiniMax Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "minimax-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".minimax/skills",
+        "~/.agents/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.minimax/skills",
+        ".minimax/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/MiniMax-AI/minimax-code/blob/main/packages/local-runtime-v2/docs/project-mcp.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "muse",
+      "name": "Muse Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/muse/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://meta-models.github.io/muse-code-sdk/1.4/guides/extend/mcp-servers/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "mux",
+      "name": "Mux",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.mux/skills",
+        ".mux/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "neovate",
+      "name": "Neovate",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.neovate/skills",
+        ".neovate/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "omp",
+      "name": "Oh My Pi",
+      "aliases": [
+        "oh-my-pi"
+      ],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "omp"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.omp/agent/skills",
+        ".omp/skills"
+      ],
+      "documented_skill_path": ".omp/skills",
+      "evidence": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-protocol-transports.md",
+        "https://github.com/can1357/oh-my-pi/blob/v18.6.1/docs/mcp-config.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Oh My Pi project config; separate from Pi.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "ona",
+      "name": "Ona",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "—",
+        ".ona/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "openclaw",
+      "name": "OpenClaw",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "openclaw"
+      ],
+      "setup_mode": "command",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        "~/.openclaw/skills",
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.openclaw/skills",
+        "skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.openclaw.ai/cli/mcp/registry"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "opencode"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.config/opencode/skills",
+        ".opencode/skills"
+      ],
+      "documented_skill_path": ".opencode/skills",
+      "evidence": [
+        "https://opencode.ai/docs/mcp-servers",
+        "https://opencode.ai/docs/mcp-servers/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local OpenCode client; OpenCode Go is a provider.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "openhands"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "pi"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        "~/.pi/agent/skills",
+        ".pi/skills",
+        "~/.agents/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.pi/agent/skills",
+        ".pi/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.earendil.com/pi/latest/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": [
+        "Project config requires a trusted workspace; current native MCP requires a compatible Pi build."
+      ]
+    },
+    {
+      "id": "pochi",
+      "name": "Pochi",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.pochi/skills",
+        ".pochi/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "posit-assistant",
+      "name": "Posit Assistant",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "posit"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.posit/assistant/skills",
+        ".posit/assistant/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "purecode",
+      "name": "Purecode AI",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.purecode/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder CLI",
+      "aliases": [
+        "qoder-cli"
+      ],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "qoder"
+      ],
+      "setup_mode": "command",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".qoder/skills",
+        "~/.qoder/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.qoder/skills",
+        ".qoder/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.qoder.com/cli/mcp-reference"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": [
+        "Only the selected edition is targeted; China-edition paths are not asserted here."
+      ]
+    },
+    {
+      "id": "qoder-cn",
+      "name": "Qoder CN",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.qoder-cn/skills",
+        ".qoder/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "qwen-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.qwen/skills",
+        ".qwen/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "replit",
+      "name": "Replit",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "—",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "reasonix",
+      "name": "Reasonix",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.reasonix/skills",
+        ".reasonix/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "roo",
+      "name": "Roo Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.roo/skills",
+        ".roo/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://github.com/RooCodeInc/Roo-Code",
+        "https://github.com/RooCodeInc/Roo-Code-Docs/blob/main/docs/sunset.md"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "legacy",
+      "known_limits": [
+        "Official Roo Code sunset and repository archive: 2026-05-15. Not a current DocHarvest installer."
+      ]
+    },
+    {
+      "id": "rovodev",
+      "name": "Rovo Dev",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.rovodev/skills",
+        ".rovodev/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "tabnine",
+      "name": "Tabnine",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "tabnine"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.tabnine/agent/skills",
+        ".tabnine/agent/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "trae",
+      "name": "Trae",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "trae"
+      ],
+      "setup_mode": "deeplink",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.trae/skills",
+        ".trae/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "trae-cn",
+      "name": "Trae CN",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.trae-cn/skills",
+        ".trae/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "vibe",
+      "name": "Vibe",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "mistral-vibe"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.vibe/skills",
+        ".vibe/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "verdent",
+      "name": "Verdent",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.verdent/skills",
+        ".verdent/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "warp",
+      "name": "Warp",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "warp"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.warp.dev/agents/capabilities/mcp/"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [
+        "windsurf"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.codeium/windsurf/skills",
+        ".windsurf/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.devin.ai/desktop/cascade/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "witsy",
+      "name": "Witsy",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "xcode-claude",
+      "name": "Xcode Claude",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/Library/Developer/Xcode/CodingAssistant/ClaudeAgentConfig/skills",
+        ".claude/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "xcode-codex",
+      "name": "Xcode Codex",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/Library/Developer/Xcode/CodingAssistant/codex/skills",
+        ".codex/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "zcode",
+      "name": "ZCode",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "skillshare"
+      ],
+      "route_ids": [
+        "zcode"
+      ],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [
+        ".zcode/skills",
+        "~/.zcode/skills"
+      ],
+      "skill_path_candidates": [
+        "~/.zcode/skills",
+        ".zcode/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://zcode.z.ai/en/docs/mcp-services"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare",
+        "legacy"
+      ],
+      "route_ids": [],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "zencoder",
+      "name": "Zencoder",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "skillshare"
+      ],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [
+        "~/.agents/skills",
+        ".agents/skills"
+      ],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude Desktop",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "legacy"
+      ],
+      "route_ids": [
+        "claude-desktop"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": "~/.claude/skills",
+      "evidence": [
+        "https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers",
+        "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local desktop process; remote connectors are a separate surface.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "copilot-cli",
+      "name": "GitHub Copilot CLI",
+      "aliases": [
+        "copilot"
+      ],
+      "surfaces": [],
+      "sources": [
+        "cc-switch",
+        "legacy"
+      ],
+      "route_ids": [
+        "copilot-cli"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "stdio-and-remote",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "GitHub Copilot CLI; VS Code settings are separate.",
+      "lifecycle": "active",
+      "known_limits": []
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "cc-switch"
+      ],
+      "route_ids": [
+        "workbuddy"
+      ],
+      "setup_mode": "connector",
+      "status": "manual",
+      "native_mcp": "stdio",
+      "skill_roots": [
+        ".codebuddy/skills"
+      ],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://open.workbuddy.cn/en/docs/connector"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "active",
+      "known_limits": [
+        "Use the local custom connector route; a cloud-only session cannot start the process on your computer."
+      ]
+    },
+    {
+      "id": "cursor-cli",
+      "name": "Cursor CLI",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "cursor-cli"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "vscode"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "zoo-code",
+      "name": "Zoo Code",
+      "aliases": [
+        "zoo"
+      ],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "zoo-code"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://docs.zoocode.dev/features/mcp/using-mcp-in-roo"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "legacy",
+      "known_limits": [
+        "Legacy adapter ID; do not count it as current Roo Code native coverage."
+      ]
+    },
+    {
+      "id": "firebase-studio",
+      "name": "Firebase Studio",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "firebase-studio"
+      ],
+      "setup_mode": "installer",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "chatbox",
+      "name": "Chatbox",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "chatbox"
+      ],
+      "setup_mode": "deeplink",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "raycast",
+      "name": "Raycast",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "raycast"
+      ],
+      "setup_mode": "deeplink",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "msty",
+      "name": "Msty",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "msty"
+      ],
+      "setup_mode": "deeplink",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "amazon-q-cli",
+      "name": "Amazon Q CLI",
+      "aliases": [
+        "amazon-q"
+      ],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [
+        "amazon-q-cli"
+      ],
+      "setup_mode": "command",
+      "status": "installer",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "jetbrains-ai",
+      "name": "JetBrains AI Assistant",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [
+        "legacy"
+      ],
+      "route_ids": [],
+      "setup_mode": "manual",
+      "status": "manual",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": ".agents/skills",
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "lm-studio",
+      "name": "LM Studio",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://lmstudio.ai/docs/app/mcp"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "claude-code-vscode",
+      "name": "Claude Code VS Code extension",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codex-ide",
+      "name": "Codex IDE extension",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codex-desktop",
+      "name": "Codex desktop app",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kilo-vscode",
+      "name": "Kilo Code VS Code extension",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "stdio",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://kilo.ai/docs/automate/mcp/using-in-kilo-code"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": "Local client capability; not a live DocHarvest check.",
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "github-copilot-vscode",
+      "name": "GitHub Copilot in VS Code",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [
+        "https://code.visualstudio.com/docs/copilot/customization/mcp-servers"
+      ],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "kiro-cli",
+      "name": "Kiro CLI",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "workbuddy-intl",
+      "name": "WorkBuddy international edition",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "codebuddy-ide",
+      "name": "CodeBuddy IDE",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    },
+    {
+      "id": "qoder-cli",
+      "name": "Qoder CLI surface",
+      "aliases": [],
+      "surfaces": [],
+      "sources": [],
+      "route_ids": [],
+      "setup_mode": "discovery",
+      "status": "discovery",
+      "native_mcp": "unknown",
+      "skill_roots": [],
+      "skill_path_candidates": [],
+      "documented_skill_path": null,
+      "evidence": [],
+      "live_docharvest_verified": false,
+      "is_client": true,
+      "native_scope": null,
+      "lifecycle": "unknown",
+      "known_limits": []
+    }
+  ],
+  "reviewed_date": "2026-12-22"
+}

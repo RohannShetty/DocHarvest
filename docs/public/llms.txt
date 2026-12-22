@@ -1,6 +1,6 @@
 # DocHarvest
 
-> Turn any public documentation site into clean local Markdown, llms.txt manifests, RAG JSONL, offline PDFs, and a FastMCP v2 tool surface. 100% local, MIT-licensed, zero telemetry.
+> Capture supported public documentation into local Markdown, llms.txt manifests and a local FastMCP v2 tool surface, with optional RAG JSONL and PDF exports. MIT-licensed, zero telemetry.
 
 DocHarvest (PyPI package: `docharvest`) is a local-first documentation compiler. It detects the documentation framework (GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe.io, ReadTheDocs, or generic HTML/SPA fallback), probes native `<url>.md` endpoints where available, and emits a deterministic local corpus: per-page Markdown under `pages/` with 5-field YAML frontmatter (`source_url`, `title`, `crawl_date`, `content_hash`, `site_version`), a combined `book.md` (`docs.md` in `~/.docharvest/docs/<domain>/`), `llms.txt`, `llms-full.txt`, an embedded SQLite FTS5 BM25 search index (`search.db`), a semantic concept graph, semver snapshots (`versions/`), and optional RAG JSONL (`--rag`) and pure-Python `fpdf2` PDF handbooks (`--pdf`).
 
@@ -11,15 +11,16 @@ Reference capture measurement (2026-11-13, `https://docs.openalgo.in`): **470 pa
 - [DocHarvest Overview](https://rohannshetty.github.io/DocHarvest/): Product overview, live index specimen, workflows, outputs, and FAQ.
 - [MCP Server Reference](https://rohannshetty.github.io/DocHarvest/mcp/): All 12 stdio tools, minimal vs full profiles, 2 resource templates, 2 prompts, and client configs.
 - [Supported Platforms](https://rohannshetty.github.io/DocHarvest/platforms/): Priority-ranked readers for 8 documentation platforms plus generic HTML/SPA (`--render`) fallback.
+- [Compatibility](https://rohannshetty.github.io/DocHarvest/compatibility/): Client inventory, setup routes and evidence.
 - [Output Contract](https://rohannshetty.github.io/DocHarvest/outputs/): On-disk folder layout, 5-field YAML frontmatter, `llms.txt`, `llms-full.txt`, FTS5, RAG JSONL, and PDFs.
 - [Compare](https://rohannshetty.github.io/DocHarvest/compare/): Local compiler vs cloud reader APIs and generic crawlers, verified benchmarks, and honest scope.
 - [Full Reference (`llms-full.txt`)](https://rohannshetty.github.io/DocHarvest/llms-full.txt): Complete single-file reference for agents and LLMs.
 
 ## Use With AI Coding Agents
 
-DocHarvest ships a FastMCP v2 server (`docharvest mcp`) with the **`full` profile enabled by default** (12 tools, 2 resource templates `docs://{domain}/book` and `docs://{domain}/manifest`, and 2 prompts `search_docset` and `summarize_library`). Pass `docharvest mcp --profile minimal` to restrict startup schemas to the 5 core capture/retrieval tools (`download_docs`, `search_docs`, `list_domains`, `find_docs`, `read_doc`). Ready-made configs for 14 documented clients and `docharvest init --client <name>` are built in.
+DocHarvest ships a FastMCP v2 server (`docharvest mcp`) with the **`full` profile enabled by default** (12 tools, 2 resource templates `docs://{domain}/book` and `docs://{domain}/manifest`, and 2 prompts `search_docset` and `summarize_library`). Pass `docharvest mcp --profile minimal` to restrict startup schemas to the 5 core capture/retrieval tools (`download_docs`, `search_docs`, `list_domains`, `find_docs`, `read_doc`). Client formats vary. Preview supported installer routes with `docharvest setup --client <name>`; add `--apply` to write supported configurations. See [Compatibility](https://rohannshetty.github.io/DocHarvest/compatibility/) for route-specific evidence.
 
-A bundled agent skill (`docharvest`) installs into any harness directory with `docharvest skill install docharvest -o <dir>`.
+A bundled agent skill (`docharvest`) installs into a compatible skill directory with `docharvest skill install docharvest -o <dir>`.
 
 ## Optional
 
