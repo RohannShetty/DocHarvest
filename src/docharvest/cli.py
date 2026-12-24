@@ -26,7 +26,7 @@ from pathlib import Path
 try:
     from . import __version__
 except ImportError:  # pragma: no cover - direct-script fallback
-    __version__ = "11.8.0"
+    __version__ = "11.9.0"
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
@@ -123,6 +123,14 @@ def _print_capture_result(result) -> None:
     print(f"  Provider:      {result.provider}")
     print(f"  Pages:         {result.pages_captured}"
           f"   (skipped: {result.skipped})")
+    if getattr(result, "partial", False):
+        print(f"  Outcome:       PARTIAL ({getattr(result, 'pages_failed', 0)} failed)")
+    if getattr(result, "pages_revalidated", 0):
+        print(f"  Revalidated:   {result.pages_revalidated} unchanged")
+    if getattr(result, "partial_path", None):
+        print(f"  Partial:       {result.partial_path}")
+    if getattr(result, "report_path", None):
+        print(f"  Report:        {result.report_path}")
     if result.local_path:
         print(f"  Local output:  {result.local_path}")
     if result.library_path:
@@ -167,6 +175,7 @@ def cmd_capture(args) -> int:
         # None when the flag is absent so `render = true` in config/presets
         # is preserved instead of being stomped by an implicit False.
         "render": getattr(args, "render", None),
+        "full_refresh": getattr(args, "full_refresh", None),
     }
 
     try:
@@ -257,8 +266,8 @@ def cmd_capture(args) -> int:
             # Local-only captures leave the library untouched; read the page
             # tree the capture just wrote under result.local_path rather than
             # the empty library storage.
-            if result.library_path is None and result.local_path is not None:
-                source = _LocalPageTree(Path(result.local_path) / "pages")
+            if result.library_path is None and (result.local_path or getattr(result, "partial_path", None)):
+                source = _LocalPageTree(Path(result.local_path or result.partial_path) / "pages")
             else:
                 source = storage
             export_to_jsonl(domain, StoragePageSource(source, domain), str(rag_dest))
@@ -292,7 +301,7 @@ def cmd_capture(args) -> int:
         except Exception as exc:
             print(f"  ⚠ PDF export failed: {exc}", file=sys.stderr)
 
-    if result.pages_captured == 0:
+    if result.pages_captured == 0 or getattr(result, "pages_failed", 0):
         return 1
     return 0
 
@@ -319,17 +328,20 @@ def _cmd_capture_batch(urls: list[str], options) -> int:
     result = capture_many(urls, options, progress=_print_progress)
     for item in result.items:
         if item.ok and item.result is not None:
-            print(f"  OK   {item.url}  ({item.result.pages_captured} pages)")
+            label = "PARTIAL" if getattr(item.result, "partial", False) else "OK"
+            print(f"  {label}   {item.url}  ({item.result.pages_captured} pages)")
         else:
             print(f"  FAIL {item.url}  {item.error}", file=sys.stderr)
     suffix = " (batch aborted by cancel)" if result.cancelled else ""
-    print(f"\n{result.succeeded} ok, {result.failed} failed{suffix}")
-    return 0 if result.failed == 0 and not result.cancelled else 1
+    partial_count = getattr(result, "partial", 0)
+    print(f"\n{result.succeeded - partial_count} complete, {partial_count} partial, {result.failed} failed{suffix}")
+    incomplete = any(item.result and getattr(item.result, "pages_failed", 0) for item in result.items)
+    return 0 if result.failed == 0 and not result.cancelled and not incomplete else 1
 
 
 def _export_root(result) -> Path:
     """Return the output root a post-capture export should land in."""
-    return Path(result.local_path or result.library_path or Path.cwd())
+    return Path(result.local_path or result.library_path or getattr(result, "partial_path", None) or Path.cwd())
 
 
 class _LocalPageTree:
@@ -855,6 +867,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="Don't snapshot the previous capture before overwriting")
     cap.add_argument("--preset", default=None, metavar="NAME",
                      help="Use a named [presets.<name>] entry from config")
+    cap.add_argument("--full-refresh", action="store_true", default=None,
+                     help="Fetch all pages again; skip conditional revalidation")
     cap.add_argument("--render", action="store_true", default=None,
                      help="Render JavaScript with headless browser (requires 'docharvest[render]')")
     cap.add_argument("--rag", action="store_true", default=False,

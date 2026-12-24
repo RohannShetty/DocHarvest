@@ -331,12 +331,14 @@ class TestCaptureMany:
         monkeypatch.setattr(api, "_load_stream_download", lambda: engine)
         monkeypatch.setattr(api, "_configured_min_content_chars", lambda: 0)
 
+        completed_events = []
         batch = api.capture_many(
             ["https://a.example.com/", "https://b.example.com/"],
             CaptureOptions(
                 local_dir=tmp_path / "out",
-                cancel_check=lambda: engine.count > 0,
+                cancel_check=lambda: any(e.kind == "written" for e in completed_events),
             ),
+            progress=completed_events.append,
         )
 
         assert batch.cancelled is True

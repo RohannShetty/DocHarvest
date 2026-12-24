@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections import deque
+from copy import deepcopy
+import uuid
+from urllib.parse import urlsplit
 import os
 import queue
 import shutil
@@ -27,6 +31,7 @@ from ..io_utils import frontmatter_value, parse_frontmatter
 from ..providers import detect_provider
 from ..search.index import SearchIndex
 from ..storage import StorageManager, domain_to_path_name
+from ..utils.crawl_policy import guarded_session
 
 _ALLOWED_JS_CALLBACKS = frozenset({"onCaptureProgress", "onCaptureDone"})
 
@@ -42,8 +47,12 @@ class ApiBridge:
         # Guards the start/cancel/reset transitions on _active_thread so a
         # concurrent HTTP request (ThreadingHTTPServer) or a reset with a
         # still-alive worker cannot falsely replace or double-spawn workers.
-        self._capture_state_lock = threading.Lock()
+        self._capture_state_lock = threading.RLock()
         self._last_run: dict[str, Any] | None = None
+        # Authoritative process-lifetime GUI job state: not tied to a browser tab.
+        self._job: dict[str, Any] | None = None
+        self._job_logs: deque[dict[str, Any]] = deque(maxlen=5000)
+        self._job_history: deque[dict[str, Any]] = deque(maxlen=12)
         # Phase 4 step 3: marshal _emit_to_js calls onto the UI thread.
         # PyWebView's `window.evaluate_js` must be called from the UI thread;
         # the capture worker thread used to call it directly, racing the
@@ -150,30 +159,35 @@ class ApiBridge:
     def detect(self, url: str) -> dict[str, Any]:
         """Detect the documentation provider and site versions for *url*."""
         url = url.strip()
-        if not (url.startswith("http://") or url.startswith("https://")):
+        if not self._valid_target(url):
             return {"success": False, "error": "Enter a valid http(s) URL"}
-        try:
-            sess = requests.Session()
-            sess.headers["User-Agent"] = f"docharvest/{__version__}"
-            p = detect_provider(url, sess)
-            provider_name = getattr(p, "name", "generic")
-            evidence = getattr(p, "evidence", "") or f"Matched {provider_name} rules"
-
-            site_versions = ()
-            if hasattr(p, "discover_urls"):
-                urls = p.discover_urls(url, sess)
-                if urls:
-                    site_versions = detect_site_versions(urls)
-
-            return {
-                "success": True,
-                "url": url,
-                "provider": provider_name,
-                "evidence": evidence,
-                "site_versions": list(site_versions),
-            }
-        except Exception as exc:
-            return {"success": False, "error": str(exc)}
+        # Preview uses the same transport policy as the actual capture. Never
+        # label a blocked URL as generic merely because a detector swallowed it.
+        with requests.Session() as raw:
+            try:
+                sess = guarded_session(url, raw)
+                sess.check(url)
+                response = sess.get(url, timeout=10)
+                if response.status_code >= 400:
+                    return {"success": False, "error": f"Source returned HTTP {response.status_code}"}
+                p = detect_provider(url, sess)
+                blocked = sess.reason(url)
+                if blocked:
+                    return {"success": False, "error": blocked}
+                provider_name = getattr(p, "name", "generic")
+                evidence = getattr(p, "evidence", "") or f"Matched {provider_name} rules"
+                site_versions = ()
+                if hasattr(p, "discover_urls"):
+                    urls = p.discover_urls(url, sess)
+                    if urls:
+                        site_versions = detect_site_versions(urls)
+                blocked = sess.reason(url)
+                if blocked:
+                    return {"success": False, "error": blocked}
+                return {"success": True, "url": url, "provider": provider_name,
+                        "evidence": evidence, "site_versions": list(site_versions)}
+            except Exception as exc:
+                return {"success": False, "error": str(exc)}
 
     def get_lock_status(self, domain: str | None = None) -> dict[str, Any]:
         """Query status of active locks and current worker thread."""
@@ -200,218 +214,298 @@ class ApiBridge:
 
     # ── Capture Execution ────────────────────────────────────────────────
 
+    @staticmethod
+    def _valid_target(url: str) -> bool:
+        try:
+            parsed = urlsplit(url)
+            _ = parsed.port
+            return (
+                parsed.scheme.lower() in {"http", "https"}
+                and bool(parsed.hostname)
+                and not parsed.username
+                and not parsed.password
+                and not any(ch.isspace() for ch in url)
+            )
+        except (TypeError, ValueError):
+            return False
+
+    def get_capture_status(self, job_id: str | None = None, after_sequence: int = 0, include_history: bool = False) -> dict[str, Any]:
+        """Snapshot of the running/last job, including bounded progress replay.
+
+        The worker owns its job independent of any GUI connection. Polling this
+        endpoint after reconnect or remount cannot restart it or lose its queue.
+        """
+        with self._capture_state_lock:
+            alive = bool(self._active_thread and self._active_thread.is_alive())
+            with self._state_lock:
+                job = deepcopy(self._job)
+                if type(after_sequence) is not int:
+                    after_sequence = 0
+                return {
+                    "success": True,
+                    "worker_alive": alive,
+                    "job": job,
+                    "logs": deepcopy([event for event in self._job_logs if not job or job_id != job["id"] or event["sequence"] > after_sequence]),
+                    "history": deepcopy(list(self._job_history)) if include_history else [],
+                }
+
     def start_capture(self, url: str, options: dict[str, Any]) -> dict[str, Any]:
-        """Launch a capture job in a dedicated background worker thread."""
+        """Start one capture; use the same process-level controller as batch."""
+        return self._start_job([url], options, "single")
+
+    def start_batch(self, urls: list[str], options: dict[str, Any]) -> dict[str, Any]:
+        """Run a bounded source queue sequentially on the same owned worker."""
+        if not isinstance(urls, list):
+            return {"success": False, "error": "Batch sources must be a list"}
+        return self._start_job(urls, options, "batch")
+
+    def retry_capture(self, job_id: str, source_index: int) -> dict[str, Any]:
+        """Retry the complete failed/partial source using the original options."""
+        if not isinstance(job_id, str) or type(source_index) is not int:
+            return {"success": False, "error": "Invalid retry source"}
+        with self._capture_state_lock:
+            if self._active_thread and self._active_thread.is_alive():
+                return {"success": False, "error": "A capture is already running"}
+            with self._state_lock:
+                job = deepcopy(self._job)
+            if not job or job["id"] != job_id:
+                return {"success": False, "error": "This result is no longer current"}
+            if not 0 <= source_index < len(job["results"]):
+                return {"success": False, "error": "Invalid retry source"}
+            result = job["results"][source_index]
+            if result["outcome"] not in ("partial", "failed", "cancelled"):
+                return {"success": False, "error": "Only incomplete sources can be retried"}
+            return self._start_job([result["url"]], job["options"], "single")
+
+    def _start_job(self, urls: list[str], options: dict[str, Any], mode: str) -> dict[str, Any]:
+        if not isinstance(options, dict):
+            return {"success": False, "error": "Invalid capture options"}
+        if not 1 <= len(urls) <= 100 or any(not isinstance(url, str) for url in urls):
+            return {"success": False, "error": "Supply between 1 and 100 public documentation URLs"}
+        urls = list(dict.fromkeys(url.strip() for url in urls))
+        if any(not self._valid_target(url) for url in urls):
+            return {"success": False, "error": "Enter a valid HTTP(S) URL without credentials"}
         raw_scope = options.get("path_scope") or ""
-        parsed_scope = tuple(
-            s.strip() for s in str(raw_scope).split(",") if s.strip()
-        )
+        parsed_scope = tuple(s.strip() for s in str(raw_scope).split(",") if s.strip())
         raw_exclude = options.get("exclude_paths") or ""
-        parsed_exclude = tuple(
-            s.strip() for s in str(raw_exclude).split(",") if s.strip()
-        )
+        parsed_exclude = tuple(s.strip() for s in str(raw_exclude).split(",") if s.strip())
         site_versions = options.get("site_versions")
-        if isinstance(site_versions, (list, tuple)):
-            site_versions = tuple(site_versions) if site_versions else None
-        else:
+        site_versions = tuple(site_versions) if isinstance(site_versions, (list, tuple)) and site_versions else None
+        # Explicit version selections are site-local and cannot be applied to
+        # unrelated entries in a batch.
+        if mode == "batch":
             site_versions = None
-
-        max_pages = options.get("max_pages")
-        if max_pages is not None:
-            try:
-                max_pages = int(max_pages)
-                if max_pages <= 0:
-                    max_pages = None
-            except (ValueError, TypeError):
-                max_pages = None
-
         from ..utils.config import CAPTURE_DEFAULTS
 
-        workers = int(options.get("workers", CAPTURE_DEFAULTS["workers"]) or CAPTURE_DEFAULTS["workers"])
-        timeout = float(options.get("timeout", CAPTURE_DEFAULTS["timeout"]) or CAPTURE_DEFAULTS["timeout"])
+        try:
+            max_pages = int(options.get("max_pages") or 0)
+            workers = int(options.get("workers", CAPTURE_DEFAULTS["workers"]) or CAPTURE_DEFAULTS["workers"])
+            timeout = float(options.get("timeout", CAPTURE_DEFAULTS["timeout"]) or CAPTURE_DEFAULTS["timeout"])
+            if max_pages < 0 or not 1 <= workers <= 32 or not 0 < timeout <= 300:
+                raise ValueError()
+        except (TypeError, ValueError, OverflowError):
+            return {"success": False, "error": "Check page budget, worker count (1–32) and timeout (1–300 seconds)"}
+        max_pages = max_pages or None
         snapshot = bool(options.get("snapshot", True))
         render = bool(options.get("render", False))
-
-        # The GUI defaults to library-only output (a deliberate safety choice:
-        # never dump into the process CWD), unlike the CLI/capture default.
         output_mode = str(options.get("output_mode", "library") or "library")
         if output_mode not in ("library", "both", "local"):
             output_mode = "library"
 
+        if render:
+            from ..utils.renderer import is_render_available
+            if not is_render_available():
+                return {"success": False, "error": (
+                    "Headless rendering requires Playwright. Install the optional "
+                    'render extra and browser: pip install "docharvest[render]" && playwright install chromium'
+                )}
+
+        extra_options = {}
+        if bool(options.get("full_refresh", False)):
+            if "full_refresh" not in CaptureOptions.__dataclass_fields__:
+                return {"success": False, "error": "Full refresh is unavailable in this engine"}
+            extra_options["full_refresh"] = True
+
         capture_opts = CaptureOptions(
-            path_scope=parsed_scope,
-            exclude_paths=parsed_exclude,
-            site_versions=site_versions,
-            max_pages=max_pages,
-            workers=workers,
-            timeout=timeout,
-            snapshot=snapshot,
-            output_mode=output_mode,
-            render=render,
-            cancel_check=lambda: self._cancel_event.is_set(),
+            path_scope=parsed_scope, exclude_paths=parsed_exclude,
+            site_versions=site_versions, max_pages=max_pages, workers=workers,
+            timeout=timeout, snapshot=snapshot, output_mode=output_mode, render=render,
+            cancel_check=lambda: self._cancel_event.is_set(), **extra_options,
         )
 
-        if capture_opts.render:
-            from ..utils.renderer import is_render_available
+        job_id = uuid.uuid4().hex
+        def update_job(**fields: Any) -> None:
+            with self._state_lock:
+                if self._job and self._job["id"] == job_id:
+                    self._job.update(fields)
+                    self._job["revision"] += 1
 
-            if not is_render_available():
-                return {
-                    "success": False,
-                    "error": (
-                        "Headless rendering requires Playwright. Install with: "
-                        'pip install "docharvest[render]" && playwright install chromium'
-                    ),
-                }
+        def emit_progress(payload: dict[str, Any]) -> None:
+            with self._state_lock:
+                if not self._job or self._job["id"] != job_id:
+                    return
+                self._job["revision"] += 1
+                payload = {**payload, "job_id": job_id, "sequence": self._job["revision"], "observed_at": time.time()}
+                self._job_logs.append(payload)
+                if "downloaded" in payload:
+                    self._job["progress"] = payload
+            self._emit_to_js("onCaptureProgress", payload)
 
-        def worker():
-            start_time = time.monotonic()
-            stats = {"discovered": 0, "downloaded": 0, "failed": 0}
-
-            def on_progress(event: ProgressEvent):
-                # `written` is the post-persistence event: the artifacts are
-                # already on disk, so raising an abort here would report a
-                # failure after a successful write. Only cancel before that.
-                if event.kind != "written" and (
-                    self._cancel_event.is_set() or self._cancel_requested
-                ):
-                    raise RuntimeError("Capture aborted by user")
-                kind = event.kind
-                if kind == "discovered":
-                    stats["discovered"] = event.count or 0
-                elif kind == "downloaded":
-                    stats["downloaded"] += 1
-                elif kind == "failed":
-                    stats["failed"] += 1
-
-                done_count = stats["downloaded"] + stats["failed"]
-                total_count = max(stats["discovered"], done_count)
-                percent = round((done_count / total_count) * 100) if total_count > 0 else 0
-                percent = min(100, max(0, percent))
-
-                self._emit_to_js(
-                    "onCaptureProgress",
-                    {
-                        "kind": kind,
-                        "url": event.url,
-                        "title": event.title,
+        def worker() -> None:
+            total_started = time.monotonic()
+            results: list[dict[str, Any]] = []
+            for idx, url in enumerate(urls):
+                if self._cancel_event.is_set():
+                    break
+                started = time.monotonic()
+                stats = {"discovered": 0, "downloaded": 0, "failed": 0}
+                update_job(index=idx, current_url=url, progress={})
+                emit_progress({"kind": "info", "url": url, "message": f"Capture started ({idx + 1}/{len(urls)})"})
+                def on_progress(event: ProgressEvent) -> None:
+                    if event.kind != "written" and self._cancel_event.is_set():
+                        raise RuntimeError("Capture aborted by user")
+                    kind = event.kind
+                    if kind == "discovered":
+                        stats["discovered"] = max(stats["discovered"], event.count or 0)
+                    elif kind == "downloaded":
+                        stats["downloaded"] += 1
+                    elif kind == "failed":
+                        stats["failed"] += 1
+                    done = stats["downloaded"] + stats["failed"]
+                    total = max(stats["discovered"], done)
+                    # A streaming discovery denominator is provisional. Reserve
+                    # completion until the actual persistence result is known.
+                    percent = min(99, round(done * 100 / total)) if stats["discovered"] else None
+                    emit_progress({
+                        "kind": kind, "url": event.url, "title": event.title,
                         "size_kb": event.size_kb,
                         "message": event.message or (f"Downloaded: {event.title}" if kind == "downloaded" else f"Found: {event.url}"),
-                        "count": event.count,
-                        "done": done_count,
-                        "downloaded": stats["downloaded"],
-                        "failed": stats["failed"],
-                        "discovered": stats["discovered"],
-                        "total": total_count,
-                        "percent": percent,
-                        "elapsed": round(time.monotonic() - start_time, 1),
-                    },
-                )
-
-            try:
-                result = capture(url, capture_opts, progress=on_progress)
-                duration = time.monotonic() - start_time
-
-                # Emit warnings to JS progress log
-                for warning_msg in result.warnings:
-                    self._emit_to_js(
-                        "onCaptureProgress",
-                        {
-                            "kind": "failed" if result.pages_captured == 0 else "warn",
-                            "message": f"⚠ {warning_msg}",
-                            "elapsed": round(duration, 1),
-                        },
-                    )
-
-                last_run = {
-                    "url": url,
-                    "provider": result.provider,
-                    "pages_captured": result.pages_captured,
-                    "skipped": result.skipped,
-                    "warnings": list(result.warnings),
-                    "local_path": str(result.local_path) if result.local_path else None,
-                    "library_path": str(result.library_path) if result.library_path else None,
-                    "book_file": str(result.book_file) if result.book_file else None,
-                    "manifest_file": str(result.manifest_file) if result.manifest_file else None,
-                    "version_id": result.version_id,
-                    "duration_s": round(duration, 2),
-                    "stats": stats,
-                }
+                        "count": event.count, "done": done, **stats,
+                        "total": total, "percent": percent,
+                        "elapsed": round(time.monotonic() - started, 1),
+                    })
+                try:
+                    result = capture(url, capture_opts, progress=on_progress)
+                    warnings = list(result.warnings)
+                    def known_int(name: str, fallback: int = 0) -> int:
+                        value = getattr(result, name, fallback)
+                        return value if type(value) is int else fallback
+                    def known_list(name: str) -> list[Any]:
+                        value = getattr(result, name, ())
+                        return list(value) if isinstance(value, (list, tuple)) else []
+                    pages_failed = known_int("pages_failed", stats["failed"])
+                    partial = getattr(result, "partial", False) is True or pages_failed > 0
+                    outcome = "failed" if result.pages_captured == 0 else "partial" if partial else "completed"
+                    last_run = {
+                        "url": url, "provider": result.provider, "outcome": outcome,
+                        "pages_captured": result.pages_captured, "skipped": result.skipped,
+                        "warnings": warnings, "pages_failed": pages_failed,
+                        "discovered": known_int("discovered", stats["discovered"]),
+                        "pages_revalidated": known_int("pages_revalidated"),
+                        "pages_retained": known_int("pages_retained"),
+                        "failed_urls": known_list("failed_urls"),
+                        "removed_urls": known_list("removed_urls"),
+                        "local_path": str(result.local_path) if result.local_path else None,
+                        "library_path": str(result.library_path) if result.library_path else None,
+                        "book_file": str(result.book_file) if result.book_file else None,
+                        "report_path": str(getattr(result, "report_path", None)) if isinstance(getattr(result, "report_path", None), (Path, str)) else None,
+                        "partial_path": str(getattr(result, "partial_path", None)) if isinstance(getattr(result, "partial_path", None), (Path, str)) else None,
+                        "manifest_file": str(result.manifest_file) if result.manifest_file else None,
+                        "version_id": result.version_id,
+                        "duration_s": round(time.monotonic() - started, 2),
+                        "stats": dict(stats), "partial": partial,
+                        "error": (warnings[0] if warnings else "No pages were captured") if outcome == "failed" else None,
+                    }
+                    for warning in warnings:
+                        emit_progress({"kind": "warn", "message": warning, "url": url})
+                    # Register only exact output files; never widen file access
+                    # to arbitrary user-supplied output roots.
+                    for artifact in (last_run["book_file"], last_run["manifest_file"], last_run["report_path"]):
+                        if artifact and Path(artifact).is_file():
+                            self._register_artifact(artifact)
+                except Exception as exc:
+                    error = str(exc)
+                    cancelled = self._cancel_event.is_set()
+                    last_run = {
+                        "url": url, "outcome": "cancelled" if cancelled else "failed",
+                        "error": error, "cancelled": cancelled,
+                        "duration_s": round(time.monotonic() - started, 2), "stats": dict(stats),
+                    }
+                    emit_progress({"kind": "warn" if cancelled else "failed", "message": error, "url": url})
+                results.append(last_run)
                 with self._state_lock:
-                    self._last_run = last_run
-                self._emit_to_js(
-                    "onCaptureDone",
-                    {
-                        "success": result.pages_captured > 0,
-                        "error": result.warnings[0] if (result.pages_captured == 0 and result.warnings) else None,
-                        "result": last_run,
-                        "pages_downloaded": result.pages_captured,
-                        "stats": stats,
-                    },
-                )
-            except Exception as exc:
-                duration = time.monotonic() - start_time
-                err_msg = str(exc)
-                is_cancelled = "aborted" in err_msg.lower() or "cancel" in err_msg.lower()
-                last_run = {
-                    "url": url,
-                    "error": err_msg,
-                    "cancelled": is_cancelled,
-                    "duration_s": round(duration, 2),
-                    "stats": stats,
-                }
-                with self._state_lock:
-                    self._last_run = last_run
-                self._emit_to_js(
-                    "onCaptureDone",
-                    {
-                        "success": False,
-                        "error": err_msg,
-                        "cancelled": is_cancelled,
-                        "stats": stats,
-                    },
-                )
+                    self._last_run = {**last_run, "job_id": job_id}
+                update_job(results=deepcopy(results))
+
+            cancelled = self._cancel_event.is_set() and (len(results) < len(urls) or any(r["outcome"] == "cancelled" for r in results))
+            completed = sum(r["outcome"] == "completed" for r in results)
+            partial = sum(r["outcome"] == "partial" for r in results)
+            failed = sum(r["outcome"] == "failed" for r in results)
+            if cancelled:
+                terminal = "cancelled"
+            elif completed == len(urls):
+                terminal = "completed"
+            elif completed or partial:
+                terminal = "partial"
+            else:
+                terminal = "failed"
+            pages = sum(r.get("pages_captured", 0) for r in results)
+            final = {"state": terminal, "duration_s": round(time.monotonic() - total_started, 2), "pages_captured": pages,
+                     "completed": completed, "partial": partial, "failed": failed}
+            update_job(**final, current_url=None, results=deepcopy(results))
+            with self._state_lock:
+                if self._job and self._job["id"] == job_id:
+                    self._job_history.append(deepcopy(self._job))
+            last = results[-1] if results else None
+            self._emit_to_js("onCaptureDone", {
+                "job_id": job_id, "state": terminal, "success": terminal in ("completed", "partial"),
+                "cancelled": cancelled, "error": last.get("error") if last else None,
+                "result": last, "pages_downloaded": pages, "stats": last.get("stats") if last else None,
+            })
 
         with self._capture_state_lock:
             if self._active_thread and self._active_thread.is_alive():
-                if self._cancel_requested:
-                    self._active_thread.join(timeout=1.5)
-                if self._active_thread.is_alive():
-                    return {"success": False, "error": "A capture is already running"}
+                return {"success": False, "error": "A capture is already running"}
             self._cancel_requested = False
             self._cancel_event.clear()
-            self._active_thread = threading.Thread(target=worker, daemon=True)
+            with self._state_lock:
+                self._job_logs.clear()
+                self._job = {
+                    "id": job_id, "mode": mode, "state": "running", "revision": 0,
+                    "urls": urls, "index": 0, "current_url": urls[0], "results": [],
+                    "started_at": time.time(), "progress": {}, "options": {"workers": workers, "timeout": timeout, "max_pages": max_pages,
+                    "path_scope": ", ".join(parsed_scope), "exclude_paths": ", ".join(parsed_exclude), "site_versions": list(site_versions) if site_versions else None,
+                    "output_mode": output_mode, "render": render, "snapshot": snapshot, "full_refresh": bool(extra_options)},
+                }
+            self._active_thread = threading.Thread(target=worker, daemon=True, name=f"DocHarvest-{job_id[:8]}")
             self._active_thread.start()
-        return {"success": True}
+        return {"success": True, "job_id": job_id}
 
-    def cancel_capture(self) -> dict[str, Any]:
-        """Request the current capture to cancel immediately.
-
-        Flag mutations happen under the same lock that start_capture uses to
-        clear them, so a cancel can never be silently wiped mid-start; the
-        (bounded) join stays outside the lock to avoid blocking state
-        transitions on a slow worker.
-        """
-        with self._capture_state_lock:
+    def _request_cancel_locked(self, job_id: str | None) -> bool:
+        with self._state_lock:
+            if job_id is not None and (not self._job or self._job["id"] != job_id):
+                return False
             self._cancel_requested = True
             self._cancel_event.set()
+            if self._job and self._job["state"] == "running":
+                self._job["state"] = "cancelling"
+                self._job["revision"] += 1
+        return True
+
+    def cancel_capture(self, job_id: str | None = None) -> dict[str, Any]:
+        """Request cooperative cancellation of exactly the observed job."""
+        with self._capture_state_lock:
+            if not self._request_cancel_locked(job_id):
+                return {"success": False, "error": "That capture is no longer active"}
             thread = self._active_thread
-        if thread and thread.is_alive():
-            thread.join(timeout=1.0)
-        return {"success": True}
+        # Do not touch storage locks while a worker can still write.
+        return {"success": True, "worker_still_running": bool(thread and thread.is_alive())}
 
-    def reset_capture(self) -> dict[str, Any]:
-        """Request cancel, clear locks, and drop the worker reference only when it stopped.
-
-        If the worker is still alive after the join times out it must keep
-        its slot in ``_active_thread`` — clearing it would let a subsequent
-        ``start_capture`` falsely replace the live worker and run two
-        captures concurrently (sharing one cancel event). Its DomainLock is
-        also preserved: force-clearing locks under a live worker would let
-        another process acquire the domain and corrupt the capture.
-        """
+    def reset_capture(self, job_id: str | None = None) -> dict[str, Any]:
+        """Request cancellation and clear only demonstrably inactive locks."""
         with self._capture_state_lock:
-            self._cancel_requested = True
-            self._cancel_event.set()
+            if not self._request_cancel_locked(job_id):
+                return {"success": False, "error": "That capture is no longer active"}
             thread = self._active_thread
             still_running = bool(thread and thread.is_alive())
             if still_running:
@@ -422,12 +516,16 @@ class ApiBridge:
             else:
                 self._active_thread = None
                 cleared = self._storage.clear_all_locks(force=False)
-        return {
-            "success": True,
-            "cleared_locks": cleared,
-            "worker_still_running": still_running,
-        }
+        return {"success": True, "cleared_locks": cleared, "worker_still_running": still_running}
 
+    def clear_inactive_locks(self) -> dict[str, Any]:
+        """Clear only inactive storage locks, without cancelling a capture."""
+        with self._capture_state_lock:
+            thread = self._active_thread
+            if thread and thread.is_alive():
+                return {"success": False, "error": "Capture is active; no locks were cleared", "worker_still_running": True}
+            cleared = self._storage.clear_all_locks(force=False)
+        return {"success": True, "cleared_locks": cleared, "worker_still_running": False}
 
     # ── Library Management ───────────────────────────────────────────────
 
@@ -461,27 +559,41 @@ class ApiBridge:
     def get_library_doc(self, domain: str) -> dict[str, Any]:
         """Get the full book content and page tree for a domain."""
         try:
-            doc_dir = self._storage.domain_dir(domain)
+            requested_dir = self._storage.domain_dir(domain)
+            docs_root = Path(self._storage.base) / "docs"
+            if docs_root.is_symlink() or self._resolve_under(str(docs_root), [Path(self._storage.base)]) is None:
+                return {"success": False, "error": "Library document directory is unavailable"}
+            doc_dir = self._resolve_under(str(requested_dir), [docs_root])
+            if doc_dir is None or requested_dir.is_symlink() or not doc_dir.is_dir():
+                return {"success": False, "error": "Library document unavailable"}
             book_path = doc_dir / "docs.md"
-            if not book_path.exists():
+            if not book_path.exists() and not book_path.is_symlink():
                 book_path = doc_dir / "book.md"
-
-            book_content = (
-                book_path.read_text(encoding="utf-8", errors="replace")
-                if book_path.exists()
-                else ""
-            )
-
+            safe_book = self._resolve_under(str(book_path), [doc_dir])
+            if safe_book is None or book_path.is_symlink():
+                return {"success": False, "error": "Library document path is unavailable"}
+            book_content = safe_book.read_text(encoding="utf-8", errors="replace") if safe_book.is_file() else ""
             pages_dir = doc_dir / "pages"
+            safe_pages = self._resolve_under(str(pages_dir), [doc_dir])
+            if safe_pages is None or pages_dir.is_symlink():
+                return {"success": False, "error": "Library page directory is unavailable"}
             pages_list = []
             if pages_dir.exists():
                 for md_file in sorted(pages_dir.rglob("*.md")):
+                    checked_page = self._resolve_under(str(md_file), [pages_dir])
+                    if checked_page is None or md_file.is_symlink() or not checked_page.is_file():
+                        return {"success": False, "error": "Library page is unavailable"}
+                    md_file = checked_page
                     rel = md_file.relative_to(pages_dir).as_posix()
                     title = md_file.stem
+                    source_url = ""
+                    content_hash = ""
                     try:
                         with open(md_file, "rb") as fh:
                             head = fh.read(4096).decode("utf-8", errors="replace")
                         fm, body = parse_frontmatter(head)
+                        source_url = frontmatter_value(fm, "source_url") or ""
+                        content_hash = frontmatter_value(fm, "content_hash") or ""
                         fm_title = frontmatter_value(fm, "title")
                         if fm_title:
                             title = fm_title
@@ -495,6 +607,8 @@ class ApiBridge:
                     pages_list.append(
                         {
                             "title": title,
+                            "source_url": source_url,
+                            "content_hash": content_hash,
                             "relpath": rel,
                             "path": str(md_file),
                             "size": md_file.stat().st_size,
@@ -509,11 +623,14 @@ class ApiBridge:
                         parts.append(p_path.read_text(encoding="utf-8", errors="replace"))
                 book_content = "\n\n---\n\n".join(parts)
 
+            if not safe_book.is_file() and not pages_list:
+                return {"success": False, "error": "Library document contains no available pages"}
             return {
                 "success": True,
                 "domain": domain,
                 "title": domain,
                 "content": book_content,
+                "book_name": book_path.name if book_path.exists() else None,
                 "folder": str(doc_dir),
                 "path": str(doc_dir),
                 "pages": pages_list,

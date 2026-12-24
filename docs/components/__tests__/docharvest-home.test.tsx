@@ -34,6 +34,16 @@ describe('DocHarvest homepage', () => {
     }
   });
 
+
+  it('labels the specimen as historical and distinguishes the capture path from a live run', () => {
+    showHomepage();
+    expect(screen.getByText('Historical sample')).toBeInTheDocument();
+    expect(screen.getByLabelText('Illustrative capture path')).toBeInTheDocument();
+    expect(screen.getByText(/Example data, not a live capture/)).toBeInTheDocument();
+    expect(screen.getByText(/not a simulated desktop screenshot/)).toBeInTheDocument();
+    expect(screen.getByText(/No login, paywall or CAPTCHA bypass/)).toBeInTheDocument();
+  });
+
   it('offers the install flow and returns focus to its opener on Escape', async () => {
     const user = userEvent.setup();
     showHomepage();

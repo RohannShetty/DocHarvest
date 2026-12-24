@@ -310,6 +310,7 @@ async def download_docs(
     exclude_paths: Optional[list[str]] = None,
     site_versions: Optional[list[str]] = None,
     output_mode: str = "both",
+    full_refresh: bool = False,
 ) -> dict:
     """Download documentation from a URL.
 
@@ -341,6 +342,7 @@ async def download_docs(
             "exclude_paths": tuple(exclude_paths or ()),
             "site_versions": tuple(site_versions) if site_versions is not None else None,
             "output_mode": output_mode,
+            "full_refresh": full_refresh,
         }
 
         # The capture facade is synchronous (requests + ThreadPoolExecutor).
@@ -360,6 +362,15 @@ async def download_docs(
             "provider": result.provider,
             "site_versions_found": list(result.site_versions_found),
             "pages_captured": result.pages_captured,
+            "partial": getattr(result, "partial", False),
+            "discovered": getattr(result, "discovered", None),
+            "pages_failed": getattr(result, "pages_failed", 0),
+            "failed_urls": [{"url": url, "reason": reason} for url, reason in getattr(result, "failed_urls", ())],
+            "pages_revalidated": getattr(result, "pages_revalidated", 0),
+            "pages_retained": getattr(result, "pages_retained", 0),
+            "removed_urls": list(getattr(result, "removed_urls", ())),
+            "report_path": _path_or_none(getattr(result, "report_path", None)),
+            "partial_path": _path_or_none(getattr(result, "partial_path", None)),
             "skipped": result.skipped,
             "warnings": capture_warnings,
             "output_mode": output_mode,

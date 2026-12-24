@@ -119,12 +119,12 @@ Find the exact section matching `{{PACKAGE_ID}}` below. If `{{PACKAGE_ID}}` is n
 - **Required Changes:**
   1. `Hero.tsx`: Pass full `indexData.rows` (not `.slice(0, 14)`) into `<IndexSheet mode="specimen">`.
   2. `WorkflowPaths.tsx` & `Connectivity.tsx`: Render ALL tab panels in static HTML using `hidden={!selected}` so non-JS AI crawlers index every panel; fix `"2 resources"` → `"2 resource templates"`; surface the documented client list cleanly without dangling `"listed below"` references.
-  3. `ProductWalkthrough.tsx`: Remove the `"Current screenshots are not available in this environment"` apology; render committed `capture_studio.png` and `document_library.png` (using `process.env.NEXT_PUBLIC_BASE_PATH || ''` prefix so `/DocHarvest/assets/...` works on GitHub Pages) alongside the verified capture transcript and frontmatter.
+  3. `ProductWalkthrough.tsx`: Show the verified capture transcript and frontmatter. Only use actual current product screenshots listed in `docs/media-manifest.json` and passing `docs/MEDIA_MANIFEST.md` checks. If unavailable, use text-only evidence; never re-use old product shots or claim screenshots exist.
   4. `showcaseData.ts`: Fix all 8 provider `approach` descriptions to match actual `src/docharvest/providers/*.py` behavior; expand `FAQ_ITEMS` answers to 80–130 word self-contained factual prose.
   5. `InstallModal.tsx`: Fix Docker tab command to match `Dockerfile` and `docharvest capture`.
   6. `indexData.ts`: Add `'llms-full.txt'` and `plates.full` to `ManifestCapture`.
   7. `docs/scripts/sync-stats.mjs`: Fix `'FAILED' in line` → `line.includes('FAILED')`.
-- **Invariant:** Static `docs/out/index.html` contains all tab panel contents; Hero specimen filters all 251 rows; zero sandbox apology or withdrawn `83%`/`673 pages`/`18.2s` claims remain.
+- **Invariant:** Static `docs/out/index.html` contains all tab panel contents; Hero specimen filters all 251 rows; no unsupported product image references or withdrawn `83%`/`673 pages`/`18.2s` claims remain.
 - **Acceptance Gates:**
   1. `cd docs && npm run typecheck && npm run lint && npm run test:run && npm run build`
   2. `uv run pytest tests/ -q`

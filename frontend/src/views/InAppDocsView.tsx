@@ -32,11 +32,9 @@ export const InAppDocsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>("")
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
-  const handleCopyCode = (key: string, code: string) => {
-    navigator.clipboard.writeText(code)
-    setCopiedKey(key)
-    toast.success("Snippet copied to clipboard!")
-    setTimeout(() => setCopiedKey(null), 2000)
+  const handleCopyCode = async (key: string, code: string) => {
+    try { await navigator.clipboard.writeText(code); setCopiedKey(key); toast.success("Snippet copied"); setTimeout(() => setCopiedKey(null), 2000) }
+    catch { toast.error("Clipboard access failed") }
   }
 
   const sections: DocSection[] = [
@@ -59,19 +57,19 @@ export const InAppDocsView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl border border-border/80 bg-card space-y-2">
               <div className="flex items-center gap-2 text-muted-foreground font-mono text-xs font-semibold">
-                <Globe className="h-4 w-4" /> Zero-Noise Extraction
+                <Globe className="h-4 w-4" /> Structured Extraction
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Directly probes raw <code className="font-mono text-foreground">.md</code> endpoints and performs AST-based DOM stripping to eliminate up to 89% of navigation boilerplate and cookie banners.
+                Probes available Markdown endpoints and removes common navigation and boilerplate. Actual extraction varies by source.
               </p>
             </div>
 
             <div className="p-4 rounded-xl border border-border/80 bg-card space-y-2">
               <div className="flex items-center gap-2 text-muted-foreground font-mono text-xs font-semibold">
-                <Boxes className="h-4 w-4" /> 4-Part Output Contract
+                <Boxes className="h-4 w-4" /> Local Output Contract
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Every crawl produces modular <code className="font-mono text-foreground">pages/</code>, a consolidated <code className="font-mono text-foreground">book.md</code>, a standardized <code className="font-mono text-foreground">llms.txt</code>, and cryptographic metadata manifests.
+                Successful captures write modular pages, a combined document (book.md in local output, docs.md in the library), llms.txt, llms-full.txt and provenance metadata.
               </p>
             </div>
 
@@ -94,7 +92,7 @@ export const InAppDocsView: React.FC = () => {
 ├── pages/                     # Individual per-page Markdown files
 │   ├── index.md
 │   └── api_reference.md
-├── book.md                    # Consolidated handbook with hierarchical TOC
+├── docs.md                    # Consolidated handbook with hierarchical TOC
 ├── llms.txt                   # Standardized AI discovery manifest
 ├── llms-full.txt              # Full-body AI context manifest
 ├── versions/                  # Semver snapshots for diff & rollback
@@ -338,7 +336,7 @@ docharvest --gui`}</pre>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
               <div className="p-3 rounded-lg border border-border bg-card">
                 <span className="text-muted-foreground font-semibold">download_docs(url, ...)</span>
-                <p className="text-xs font-sans text-muted-foreground mt-1">Crawl & extract any documentation site into Markdown & llms.txt.</p>
+                <p className="text-xs font-sans text-muted-foreground mt-1">Capture eligible public docs, subject to site permissions and extraction support.</p>
               </div>
               <div className="p-3 rounded-lg border border-border bg-card">
                 <span className="text-muted-foreground font-semibold">search_docs(query, domain, limit)</span>

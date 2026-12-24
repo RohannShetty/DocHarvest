@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import Image from 'next/image';
 import { Menu, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import { GithubIcon } from './Icons';
@@ -91,11 +92,7 @@ export function Header({ onOpenInstallModal }: HeaderProps) {
     >
       <div className={styles.bar}>
         <a href={`${BASE_PATH}/`} className={`${styles.wordmark} ${POINTER}`}>
-          <svg aria-hidden="true" className={styles.mark} viewBox="0 0 32 32" fill="none">
-            <path fill="currentColor" d="M0 0h32v32H0z" />
-            <path d="M10 8h9v16h-9m-4 0V8h4m3 5h9m-9 6h12" stroke="var(--bond)" strokeWidth="1.7" />
-            <path d="M23 24h3" stroke="var(--bond)" strokeWidth="1.7" />
-          </svg>
+          <Image aria-hidden="true" className={styles.mark} src={BASE_PATH + '/assets/logo.svg'} alt="" width={32} height={32} unoptimized />
           <span>DocHarvest</span>
           <span className={styles.version}>v{VERSION}</span>
         </a>

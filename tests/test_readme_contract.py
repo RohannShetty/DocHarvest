@@ -24,16 +24,15 @@ def test_first_screen_leads_with_install_proof_and_local_first_path() -> None:
     assert "python benchmarks/run.py" in first_screen
 
 
-def test_badges_use_brand_ramp_and_one_amber_accent() -> None:
+def test_badges_use_fieldnotes_brand_ramp() -> None:
     text = README.read_text(encoding="utf-8")
     badge_lines = [line for line in text.splitlines() if line.startswith("[![")]
     top_badges = badge_lines[:4]
 
     assert len(top_badges) == 4
-    assert all("labelColor=18181b" in line for line in top_badges)
+    assert all("labelColor=142722" in line for line in top_badges)
     colours = [re.findall(r"-([0-9a-f]{6})\?style=", line)[0] for line in top_badges]
-    assert colours.count("f59e0b") == 1
-    assert set(colours) <= {"3f3f46", "71717a", "a1a1aa", "f59e0b"}
+    assert colours == ["22694e", "566b63", "566b63", "22694e"]
 
 
 def test_mcp_ownership_token_remains_unique_and_canonical() -> None:

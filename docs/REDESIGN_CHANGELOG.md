@@ -1,5 +1,7 @@
 # Showcase redesign & SEO correction — change log
 
+> **Historical record:** This change log describes the October 2026 showcase. For current changes, see [CHANGELOG](../CHANGELOG.md).
+
 **Scope:** `docs/` (the Next.js 16 showcase that ships to
 `https://rohannshetty.github.io/DocHarvest/` via static export).
 **Date:** 2026-10-20

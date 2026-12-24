@@ -1,41 +1,19 @@
-# DocHarvest v11.8.0
+# DocHarvest v11.9.0 review candidate
 
-A local-first compatibility and documentation release with safer client setup
-and a rebuilt project showcase.
+A broader public-content capture workflow, safer refreshes and a redesigned capture workbench.
 
 ### Added
 
-- A packaged, source-traceable compatibility registry: 108 client/surface
-  records and one shared skill-path entry. It includes all 19 CC Switch entries,
-  Kilo Code, and the wider Skillshare discovery inventory without presenting
-  discovered clients as live-tested integrations.
-- 41 selectable `docharvest init` route IDs (11 additions). Configuration
-  writers, native client commands, and manual setup instructions are distinct.
-  `docharvest init --catalog` returns the registry as JSON without reading or
-  modifying existing client settings.
-- A searchable showcase directory with 20 setup recipes, plus detailed Codex,
-  Kilo Code, and OpenCode setup pages. These three pages are excluded from
-  indexing until their live verification status changes.
+- Capture public documentation, articles and wikis within a relevant same-site scope.
+- Report discovered, captured, failed, retained, revalidated and removed pages. Preserve prior verified active output when a refresh is incomplete.
+- Revalidate eligible unchanged library pages. Use `--full-refresh` to bypass DocHarvest conditional reuse.
+- Single-source and batch jobs with retained process-session results, original-setting retry and a confined reader with source provenance.
 
 ### Changed
 
-- Rebuilt the homepage and documentation navigation, using actual product
-  captures. Coverage, optional outputs, MCP profiles, privacy, and recorded
-  demonstrations are described accurately; metadata and discovery exports
-  follow the registry rather than a keyword list.
-- Improved desktop and showcase keyboard navigation, dialog focus and Escape
-  handling, clipboard feedback, and reduced-motion behavior.
+- Guard public requests, redirects, robots and access challenges. Retry bounded transient failures; manual retry still repeats the whole source.
+- Refresh the DocHarvest Fieldnotes identity across desktop and website. Old screenshots do not represent this app.
 
-### Fixed
-
-- Kilo Code JSONC edits preserve comments and unrelated settings; TOML and YAML
-  edits reject ambiguous configurations and dry runs avoid displaying existing
-  credentials.
-- Empty captures report a no-content warning without an extra network probe;
-  case-insensitive output-name collisions preserve both documents and links.
-- Missing TOML parsing support is reported explicitly rather than silently
-  ignoring settings.
-- The standalone executable bundles the compatibility registry used by the
-  read-only catalog and installer selection, along with the bundled DocHarvest skill.
+Local installed-wheel capture passed on a controlled HTTP fixture. Windows browser and native package qualification remain pending.
 
 [Full changelog](CHANGELOG.md)

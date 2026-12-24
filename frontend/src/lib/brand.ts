@@ -7,18 +7,18 @@
  * src/styles/ - tests/test_brand_tokens.py enforces that.
  */
 export const BRAND_FALLBACK = {
-  bond: "#09090B",
-  bond2: "#101013",
-  bond3: "#18181B",
-  rule: "#27272A",
-  ruleStrong: "#3F3F46",
-  ink: "#F4F4F5",
-  ink2: "#A1A1AA",
-  ink3: "#8A8A93",
-  match: "#F59E0B",
-  matchDeep: "#D97706",
-  alert: "#EF4444",
-  ok: "#34D399"
+  bond: "#0D1C19",
+  bond2: "#142722",
+  bond3: "#1B3029",
+  rule: "#30463D",
+  ruleStrong: "#748D7D",
+  ink: "#F0F4ED",
+  ink2: "#A4B6AD",
+  ink3: "#93A79C",
+  match: "#C3E86B",
+  matchDeep: "#ADD456",
+  alert: "#FFADAE",
+  ok: "#80D8AB"
 } as const
 
 export type BrandTokens = Record<keyof typeof BRAND_FALLBACK, string>

@@ -1,7 +1,7 @@
 """Version drift regression.
 
 Single source of truth for DocHarvest's version: ``CANONICAL_VERSION`` below
-(currently ``11.8.0``).
+(currently ``11.9.0``).
 
 This test fails if any of the canonical reference files drift from that value.
 The list below is curated (not a grep over the whole tree) so that:
@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL_VERSION = "11.8.0"
+CANONICAL_VERSION = "11.9.0"
 
 
 # Files where the value MUST literally equal CANONICAL_VERSION (not just
@@ -58,7 +58,6 @@ MUST_CONTAIN = [
     REPO_ROOT / "tests" / "test_gui_bridge.py",
     REPO_ROOT / "docs" / "components" / "__tests__" / "version.test.ts",
     REPO_ROOT / "docs" / "SEO_GUIDE.md",
-    REPO_ROOT / "docs" / "HANDOFF.md",
     REPO_ROOT / "frontend" / "package.json",
     REPO_ROOT / "docs" / "package.json",
 ]
@@ -135,17 +134,17 @@ def test_cli_version_fallback_uses_canonical_value() -> None:
 
 
 def test_bridge_user_agent_uses_version_constant() -> None:
-    """The User-Agent in bridge.py must be built from __version__, not hardcoded."""
+    """The GUI uses the shared guarded session and its canonical version."""
+    from docharvest.utils.crawl_policy import USER_AGENT
     bridge_text = _read_text(REPO_ROOT / "src" / "docharvest" / "gui" / "bridge.py")
-    # The hardcoded literal must be gone, and an f-string interpolation must
-    # build the User-Agent from __version__.
-    assert "docharvest/9.0.0" not in bridge_text, (
-        "bridge.py still has the hardcoded docharvest/9.0.0 User-Agent"
-    )
-    assert "f\"docharvest/{__version__}\"" in bridge_text or \
-           "f'docharvest/{__version__}'" in bridge_text, (
-        "bridge.py User-Agent must be built from __version__ via f-string"
-    )
+    assert USER_AGENT == f"DocHarvest/{CANONICAL_VERSION}"
+    assert "guarded_session" in bridge_text
+
+
+def test_historical_handoff_retains_current_document_pointer() -> None:
+    text = _read_text(REPO_ROOT / "docs" / "HANDOFF.md")
+    assert "historical" in text.lower()
+    assert "README.md" in text
 
 
 def test_python_version_importable() -> None:

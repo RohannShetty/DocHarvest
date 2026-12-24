@@ -65,6 +65,7 @@ class HeadlessRenderer:
         url: str,
         timeout_ms: int = 25000,
         wait_selector: Optional[str] = None,
+        request_guard=None,
     ) -> str:
         """Render a URL using headless Chromium and return fully populated DOM HTML.
 
@@ -86,13 +87,39 @@ class HeadlessRenderer:
             self.open()
         browser = self._browser
 
+        from .crawl_policy import USER_AGENT
         context = browser.new_context(
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-            ),
+            user_agent=USER_AGENT,
             viewport={"width": 1280, "height": 800},
+            service_workers="block",
         )
+        if request_guard is not None:
+            # Restrict each navigation and subrequest, not just the seed.
+            # No credentials or browser profile are inherited.
+            def route_request(route):
+                try:
+                    if route.request.method not in ("GET", "HEAD"):
+                        route.abort()
+                        return
+                    request_guard(route.request.url)
+                    # Playwright may not invoke a route handler on subsequent
+                    # redirect hops. Never allow the browser to follow them.
+                    # A guarded fetch with zero redirects avoids offsite egress.
+                    fetched = route.fetch(max_redirects=0, max_retries=0)
+                    if 300 <= fetched.status < 400 and fetched.status != 304:
+                        route.abort()
+                        return
+                    route.fulfill(response=fetched)
+                except Exception:
+                    route.abort()
+            context.route("**/*", route_request)
+            if hasattr(context, "route_web_socket"):
+                context.route_web_socket("**/*", lambda route: route.close())
+            else:
+                # Older browser APIs cannot block WebSocket egress reliably.
+                context.close()
+                raise RuntimeError("Safe rendering requires a Playwright version with WebSocket routing.")
+
         try:
             page = context.new_page()
             page.set_default_timeout(timeout_ms)
@@ -121,6 +148,8 @@ class HeadlessRenderer:
                 except Exception:
                     pass
 
+            if request_guard is not None:
+                request_guard(page.url)
             return page.content()
         finally:
             context.close()

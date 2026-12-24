@@ -10,24 +10,23 @@ docharvest gui --browser default --port 8765
 
 ## Capture workflow
 
-1. In **Capture Studio**, enter a public documentation URL and review provider/version detection.
-2. Set the page limit, workers, scope, exclusions, output mode, and optional SPA rendering. Rendering requires the optional Playwright installation.
-3. Start capture and inspect progress and logs. In **Batch**, add URLs and choose **Run Batch** to process them sequentially using the configured options.
-4. Open completed documents in the reader or use **Library**, **Search**, **Diff**, and **Export**.
+1. Open the Capture workbench. Choose **Single URL** or **Batch queue**.
+2. Enter the public URL in **Documentation URL**. Choose **Check source** to inspect source information.
+3. Open **Advanced pipeline** to configure page limit, workers, timeout, path scope, exclusions and destination. Choose **Use saved defaults** to populate a new job. **Quick test · 20 pages** limits discovery; **No page limit** does not guarantee full coverage.
+4. Start capture and review progress, counts and warnings. A partial run does not prove complete coverage.
+5. Open the report or file only when the result contains a real path. **Open reader**, **History** and **Export** appear for applicable library output. Inspect source provenance in the reader. Local output uses `book.md`; library output uses `docs.md`.
 
-At least one detected version remains selected when choosing an explicit version subset. A rejected start is a failure, not a completed capture. Batch completion can report both successes and failures; successful captures remain available in the library.
+## Batch, partial output and recovery
 
-## Cancellation and recovery
+Jobs retain their original source and options while you navigate the app. Diagnostics keeps process-session history, not durable history across restart. Cancellation is cooperative: it does not forcibly terminate a Python worker or release a live lock.
 
-- **Cancel** requests cooperative cancellation. The interface remains busy until the worker reports completion; a slow network operation may delay that event.
-- **Cancel Batch** prevents subsequent URLs from starting and requests cancellation of the current capture.
-- A batch with no completion event for ten minutes stops advancing. That deadline does not kill the worker, and the interface retains its busy state.
-- **Force Reset** requests cancellation and checks whether the worker has stopped. If it is still alive, its busy state and domain locks are preserved. Wait and retry; do not manually remove a live capture's lock.
-- A reset is not a hard thread termination. If recovery requires exiting the application, check Diagnostics and retain relevant logs first.
+A partial refresh preserves prior verified active output and stores incomplete results under `partials/<uuid>`. First partial output is labelled. Successful or nonzero partial captures attempt to write `capture-report.json`; zero-page failure, cancellation or a report-write failure may leave no artifact. Check warnings and actual paths.
+
+**Retry** repeats the whole source with its original settings. Transient page retries are automatic and bounded; failed-only manual resume is unavailable. Eligible later library captures can revalidate unchanged content. CLI `--full-refresh` bypasses DocHarvest conditional reuse.
 
 ## Preferences and configuration
 
-Open **Preferences** from the sidebar or press **Ctrl+8** outside a form field. The screen shows merged values, built-in defaults, configuration paths, and read-only preset tables.
+Open **Preferences** from the sidebar. The screen shows merged values, built-in defaults, configuration paths, and read-only preset tables.
 
 Choose the destination before saving:
 
@@ -38,7 +37,7 @@ Choose the destination before saving:
 
 Only supported capture-related keys can be saved. The writer retains unrelated tables, presets, and standalone comments; comments on a rewritten setting line may be replaced. **Reset to Defaults** changes the form only until you save it.
 
-Capture Studio currently supplies explicit per-run options and initializes its own controls. Saving Preferences does not automatically update those controls or an active capture. CLI arguments also override persisted configuration.
+Saving preferences does not change a running job. Choose **Use saved defaults** in the workbench to apply them to a new job. CLI arguments override saved defaults.
 
 ## Local browser security
 

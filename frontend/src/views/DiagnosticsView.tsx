@@ -1,207 +1,76 @@
-import React, { useState, useEffect } from "react"
-import { APP_VERSION } from "@/lib/version"
-import { 
-  Activity, 
-  Cpu, 
-
-  CheckCircle2, 
-  RefreshCw, 
-
-  Terminal,
-  Lock,
-  Unlock
-} from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Activity, CircleAlert, Clipboard, Lock, RefreshCw, Terminal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { pyApi } from "@/lib/bridge"
+import { pyApi, type CaptureJobSnapshot, type CaptureRunSummary, type LockStatusResponse, type SystemInfoResponse } from "@/lib/bridge"
 import { toast } from "sonner"
 
-export const DiagnosticsView: React.FC = () => {
-  const [sysInfo, setSysInfo] = useState<any>(null)
-  const [diagnostics, setDiagnostics] = useState<any>(null)
-  const [lockStatus, setLockStatus] = useState<any>(null)
-  const [loading, setLoading] = useState<boolean>(true)
+function RunDetails({ result }: { result: CaptureRunSummary }) {
+  return <details className="rounded-md border bg-background p-3"><summary className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 break-all font-medium">{result.url}</span><Badge variant="outline">{result.outcome || "Unknown"}</Badge><span className="font-mono text-xs">{result.pages_captured ?? 0} saved</span></summary><div className="mt-3 space-y-2 border-t pt-3 text-sm">
+    {result.error && <p role="alert" className="text-destructive">{result.error}</p>}
+    <p className="text-muted-foreground">Provider: {result.provider || "Unknown"} · {result.duration_s ?? "?"} seconds · {result.pages_failed ?? result.stats?.failed ?? "?"} failed · {result.skipped ?? "?"} skipped</p>
+    {!!result.warnings?.length && <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{result.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>}
+    {!!result.failed_urls?.length && <ul className="space-y-1">{result.failed_urls.map(([url,error],i)=><li key={i} className="break-all border-b py-1 text-xs">{url}<p className="text-muted-foreground">{error}</p></li>)}</ul>}
+    {result.library_path && <p className="break-all font-mono text-xs">Library: {result.library_path}</p>}
+    {result.local_path && <p className="break-all font-mono text-xs">Local: {result.local_path}</p>}
+    {result.partial_path && <p className="break-all font-mono text-xs">Isolated partial bundle: {result.partial_path}</p>}
+    {result.report_path && <p className="break-all font-mono text-xs">Capture report: {result.report_path}</p>}
+  </div></details>
+}
 
-  const fetchData = async () => {
+export function DiagnosticsView() {
+  const [sysInfo, setSysInfo] = useState<SystemInfoResponse | null>(null)
+  const [locks, setLocks] = useState<LockStatusResponse | null>(null)
+  const [jobs, setJobs] = useState<CaptureJobSnapshot[]>([])
+  const [currentJob, setCurrentJob] = useState<CaptureJobSnapshot | null>(null)
+  const [workerAlive, setWorkerAlive] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const seq = useRef(0)
+  const refresh = useCallback(async () => {
+    const id = ++seq.current
     setLoading(true)
     try {
-      const [sys, diag, locks] = await Promise.all([
-        pyApi.getSystemInfo(),
-        pyApi.getDiagnostics(),
-        pyApi.getLockStatus()
-      ])
-      setSysInfo(sys)
-      setDiagnostics(diag)
-      setLockStatus(locks)
-    } catch (err: any) {
-      toast.error(`Error loading diagnostics: ${err.message}`)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchData()
+      const [runtime, lockStatus, status] = await Promise.all([pyApi.getSystemInfo(), pyApi.getLockStatus(), pyApi.getCaptureStatus(null,0,true)])
+      if (id !== seq.current) return
+      if (!status.success || !lockStatus.success) throw new Error(status.error || lockStatus.error || "Diagnostics unavailable")
+      setSysInfo(runtime)
+      setLocks(lockStatus)
+      setCurrentJob(status.job)
+      setJobs([...(status.history || [])].reverse())
+      setWorkerAlive(status.worker_alive)
+      setError(null)
+    } catch (err) { if (id === seq.current) setError(err instanceof Error ? err.message : "Diagnostics unavailable") }
+    finally { if (id === seq.current) setLoading(false) }
   }, [])
-
-  const handleClearLocks = async () => {
+  useEffect(()=>{ void refresh(); return ()=>{++seq.current} },[refresh])
+  const clearInactive = async () => {
     try {
-      const res = await pyApi.resetCapture()
-      if (res.success) {
-        toast.success(`Cleared all locks (${res.cleared_locks ?? 0} released).`)
-        fetchData()
-      } else {
-        toast.error("Failed to clear locks.")
-      }
-    } catch (err: any) {
-      toast.error(`Error clearing locks: ${err.message}`)
-    }
+      const response = await pyApi.clearInactiveLocks()
+      if (!response.success) throw new Error(response.error || "No locks cleared")
+      toast.success(`Released ${response.cleared_locks ?? 0} inactive locks`)
+      await refresh()
+    } catch(err) { toast.error(err instanceof Error ? err.message : "Cleanup unavailable") }
   }
-
-  const activeLocks = lockStatus?.active_locks || []
-
-  return (
-    <div className="flex-1 overflow-y-auto p-8 max-w-5xl mx-auto w-full space-y-6 animate-in fade-in-50 duration-300">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Activity className="h-6 w-6 text-primary" />
-              <span>System & Diagnostics</span>
-            </h1>
-            <Badge variant="secondary" className="font-mono text-xs border border-border bg-muted/60">
-              Engine Health
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Real-time telemetry, storage lock inspection, environment specifications, and audit reports.
-          </p>
-        </div>
-
-        <Button 
-          variant="outline" 
-          size="sm" 
-          onClick={fetchData}
-          className="h-9 px-3 text-xs border-border interactive-scale"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* System Info */}
-        <Card className="sheet-card shadow-sm">
-          <CardHeader className="p-5 pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-primary" />
-              <span>Runtime Environment</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between py-1.5 border-b border-border/40">
-              <span className="text-muted-foreground">App Version</span>
-              <span className="font-mono font-semibold text-foreground">{sysInfo?.version || APP_VERSION}</span>
-            </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-border/40">
-              <span className="text-muted-foreground">Python Runtime</span>
-              <span className="font-mono text-foreground">{sysInfo?.python || "3.13.x"}</span>
-            </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-border/40">
-              <span className="text-muted-foreground">Platform / OS</span>
-              <span className="font-mono text-foreground">{sysInfo?.platform || "win32"}</span>
-            </div>
-            <div className="flex items-center justify-between py-1.5">
-              <span className="text-muted-foreground">Storage Root</span>
-              <span className="font-mono text-foreground truncate max-w-[220px]" title={sysInfo?.library_dir}>
-                {sysInfo?.library_dir || "~/.docharvest"}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Lock Inspector */}
-        <Card className="sheet-card shadow-sm">
-          <CardHeader className="p-5 pb-3 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Lock className="h-4 w-4 text-primary" />
-              <span>Storage Locks Inspector</span>
-            </CardTitle>
-            {activeLocks.length > 0 && (
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleClearLocks}
-                className="h-7 text-xs px-2.5 gap-1 interactive-scale"
-              >
-                <Unlock className="h-3 w-3" />
-                Clear All Locks
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent className="p-5 pt-0 space-y-2 text-xs">
-            {activeLocks.length === 0 ? (
-              <div className="flex items-center gap-2 py-4 text-muted-foreground justify-center font-medium bg-muted rounded-lg border border-border">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>All storage domains unlocked and healthy</span>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {activeLocks.map((l: any, i: number) => (
-                  <div key={i} className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-between">
-                    <div>
-                      <div className="font-mono font-semibold text-foreground">{l.domain}</div>
-                      <div className="text-xs text-muted-foreground">
-                        PID: {l.pid || "?"} | Age: {l.age_seconds || 0}s | {l.is_stale ? "Stale / Orphaned" : "Active Lock"}
-                      </div>
-                    </div>
-                    <Badge variant="outline" className={`text-xs ${l.is_stale ? "text-destructive border-destructive/40" : "text-primary border-primary/40"}`}>
-                      {l.is_stale ? "Stale" : "Active"}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Last Run Diagnostics */}
-      <Card className="sheet-card shadow-sm">
-        <CardHeader className="p-5 pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-primary" />
-            <span>Last Capture Run Audit</span>
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Diagnostics details reported by the DocHarvest capture engine.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-5 pt-0">
-          {!diagnostics || Object.keys(diagnostics).length === 0 ? (
-            <div className="text-xs text-muted-foreground italic py-6 text-center bg-muted/20 rounded-lg border border-dashed border-border/60">
-              No previous capture runs recorded in this session.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-lg bg-background/60 border border-border/50">
-                <span className="text-muted-foreground block text-xs mb-1">Target URL</span>
-                <span className="font-mono text-foreground font-semibold break-all">{diagnostics.url || "N/A"}</span>
-              </div>
-              <div className="p-3 rounded-lg bg-background/60 border border-border/50">
-                <span className="text-muted-foreground block text-xs mb-1">Detected Provider</span>
-                <span className="font-mono text-primary font-semibold capitalize">{diagnostics.provider || "N/A"}</span>
-              </div>
-              <div className="p-3 rounded-lg bg-background/60 border border-border/50">
-                <span className="text-muted-foreground block text-xs mb-1">Pages Captured</span>
-                <span className="font-mono text-muted-foreground font-semibold">{diagnostics.pages_captured || 0} pages ({diagnostics.duration_s || 0}s)</span>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+  const copyReport = async () => {
+    try {
+      // Diagnostics are explicitly copied on user request; no telemetry.
+      const report = { version: sysInfo?.version, platform: sysInfo?.platform, worker_alive: workerAlive, current_job: currentJob, recent_jobs: jobs, active_locks: locks?.active_locks }
+      await navigator.clipboard.writeText(JSON.stringify(report,null,2))
+      toast.success("Copied local diagnostic snapshot")
+    } catch { toast.error("Could not copy diagnostic report") }
+  }
+  return <div className="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-7">
+    <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="sheet-label text-primary">SYSTEM / EVIDENCE</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Diagnostics</h1><p className="mt-1 text-sm text-muted-foreground">Observed runtime, storage locks and recent capture outcomes.</p></div><div className="flex gap-2"><Button variant="outline" disabled={loading || !!error || !sysInfo} onClick={()=>void copyReport()}><Clipboard/>Copy report</Button><Button variant="outline" disabled={loading} onClick={()=>void refresh()}><RefreshCw/>Refresh</Button></div></header>
+    {error && <p role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"><CircleAlert className="mr-2 inline h-4 w-4"/>{error}. Displayed details may be stale.</p>}
+    <div className="grid gap-4 md:grid-cols-2">
+      <section className="sheet-panel space-y-3 rounded-lg p-4"><h2 className="flex items-center gap-2 font-semibold"><Activity className="h-4 w-4 text-primary"/>Runtime</h2>{[["App version",sysInfo?.version],["Python",sysInfo?.python],["Platform",sysInfo?.platform],["Storage",sysInfo?.library_dir],["Capture worker",locks ? workerAlive ? "Running" : "Stopped" : undefined]].map(([label,value])=><div key={label} className="flex flex-wrap justify-between gap-2 border-t pt-2 text-sm"><span className="text-muted-foreground">{label}</span><span className="break-all font-mono text-xs">{value || "Unverified"}</span></div>)}</section>
+      <section className="sheet-panel space-y-3 rounded-lg p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4 text-primary"/>Storage locks</h2><Button variant="outline" size="sm" onClick={()=>void clearInactive()} disabled={!locks?.success || workerAlive || !!error}>Clear inactive locks</Button></div><p className="text-xs text-muted-foreground">Cleanup never cancels a running capture or releases live locks.</p>{locks?.success ? locks.active_locks.length ? locks.active_locks.map(lock=><div className="rounded-md border p-2 text-sm" key={lock.domain}><p className="break-all font-medium">{lock.domain}</p><p className="font-mono text-xs text-muted-foreground">PID {lock.pid ?? "?"} · {lock.is_stale ? "Stale" : "Active"} · {lock.age_seconds ?? "?"}s</p></div>) : <p className="text-sm">No active locks observed.</p> : <p className="text-sm text-muted-foreground">Lock status unverified.</p>}</section>
     </div>
-  )
+    <section className="sheet-panel space-y-3 rounded-lg p-4"><h2 className="flex items-center gap-2 font-semibold"><Terminal className="h-4 w-4 text-primary"/>Capture reports</h2><p className="text-xs text-muted-foreground">Latest 12 completed jobs in this app session; inspect result details to diagnose a source.</p>
+      {currentJob && !jobs.some(job=>job.id===currentJob.id) && <div className="rounded-md border p-3"><p className="font-medium">Current job: {currentJob.state}</p>{currentJob.results.map((result,i)=><RunDetails key={i} result={result}/>)}</div>}
+      {!jobs.length && !currentJob && <p className="text-sm text-muted-foreground">No capture report recorded in this session.</p>}
+      {jobs.map(job=><div className="space-y-2 rounded-md border p-3" key={job.id}><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-medium">{job.mode === "batch" ? "Batch" : "Single source"} · {job.urls.length} source(s)</span><Badge variant="outline">{job.state}</Badge></div>{job.results.map((result,i)=><RunDetails key={i} result={result}/>)}</div>)}
+    </section>
+  </div>
 }

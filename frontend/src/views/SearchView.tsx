@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { Search, BookOpen, Hash, Copy, Check, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,7 +11,7 @@ import { toast } from "sonner"
 
 interface SearchViewProps {
   library: any[]
-  onOpenDocReader: (domain: string) => void
+  onOpenDocReader: (domain: string, sourceUrl?: string) => void
 }
 
 const SAMPLE_QUERIES = [
@@ -32,28 +32,49 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
   const [searching, setSearching] = useState<boolean>(false)
   const [hasSearched, setHasSearched] = useState<boolean>(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const request = useRef(0)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>()
+  useEffect(() => () => { ++request.current; clearTimeout(copiedTimer.current) }, [])
 
   const handleSearch = async (overrideQuery?: string) => {
     const q = (overrideQuery ?? query).trim()
     if (!q) return
+    const id = ++request.current
     setSearching(true)
     setHasSearched(true)
+    setSearchError(null)
+    setResults([])
     try {
       const domainFilter = selectedDomain === "all" ? undefined : selectedDomain
       const hits = await pyApi.searchDocs(q, domainFilter)
-      setResults(hits || [])
+      if (id === request.current) setResults(hits || [])
     } catch (err: any) {
-      toast.error(`Search error: ${err.message}`)
+      if (id === request.current) setSearchError(err.message || "Search unavailable")
     } finally {
-      setSearching(false)
+      if (id === request.current) setSearching(false)
     }
   }
 
-  const handleCopySnippet = (snippet: string, idx: number) => {
-    navigator.clipboard.writeText(snippet)
-    setCopiedIndex(idx)
-    toast.success("Copied search snippet to clipboard")
-    setTimeout(() => setCopiedIndex(null), 2000)
+  const handleCopySnippet = async (snippet: string, idx: number) => {
+    const id = request.current
+    try {
+      await navigator.clipboard.writeText(snippet)
+      if (id !== request.current) return
+      setCopiedIndex(idx)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopiedIndex(null), 1800)
+      toast.success("Copied search snippet")
+    } catch { toast.error("Clipboard access failed") }
+  }
+  const invalidate = () => {
+    ++request.current
+    setSearching(false)
+    setResults([])
+    setHasSearched(false)
+    setSearchError(null)
+    setCopiedIndex(null)
+    clearTimeout(copiedTimer.current)
   }
 
   // Highlight search terms inside snippet text
@@ -70,11 +91,11 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-8 max-w-5xl mx-auto w-full space-y-6 animate-in fade-in-50 duration-300">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-7 max-w-5xl mx-auto w-full space-y-6 animate-in fade-in-50 duration-300">
       {/* Header */}
       <div>
         <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <Search className="h-6 w-6 text-primary" strokeWidth={1.5} />
             <span>Search Studio</span>
           </h1>
@@ -96,16 +117,16 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
               <Input
                 placeholder="Query keyword, function name, API endpoint, or topic..."
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search documentation"
+                onChange={(e) => { invalidate(); setQuery(e.target.value) }}
                 onKeyDown={(e) => onEnterSubmit(e, handleSearch)}
                 className="pl-10 pr-9 h-11 text-sm bg-background/80 font-mono focus-visible:ring-2 focus-visible:ring-primary/40"
               />
               {query && (
                 <button
                   onClick={() => {
+                    invalidate()
                     setQuery("")
-                    setResults([])
-                    setHasSearched(false)
                   }}
                   aria-label="Clear search query"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -117,7 +138,8 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
 
             <select
               value={selectedDomain}
-              onChange={(e) => setSelectedDomain(e.target.value)}
+              aria-label="Search scope"
+              onChange={(e) => { invalidate(); setSelectedDomain(e.target.value) }}
               className="h-11 border border-border bg-background/80 px-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/40 font-mono"
             >
               <option value="all">All Documentation Domains ({library.length})</option>
@@ -161,6 +183,8 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
         <div className="flex h-48 items-center justify-center text-sm text-muted-foreground font-mono">
           Querying full-text search index...
         </div>
+      ) : searchError ? (
+        <p role="alert" className="rounded-md border border-destructive/30 p-4 text-sm text-destructive">{searchError}</p>
       ) : hasSearched && results.length === 0 ? (
         <EmptyState
           title="No matches found"
@@ -175,7 +199,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
 
           <div className="flex flex-col gap-3">
             {results.map((r, idx) => (
-              <Card key={idx} className="sheet-card p-4.5 hover:border-primary/50 transition-colors">
+              <Card key={idx} className="sheet-card p-4 hover:border-primary/50 transition-colors">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2 overflow-hidden flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -196,6 +220,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
                       )}
                     </div>
 
+                    {r.url && <p className="break-all font-mono text-xs text-muted-foreground">{r.url}</p>}
                     {r.snippet && (
                       <p className="text-xs text-muted-foreground font-mono leading-relaxed line-clamp-3 bg-muted/30 p-2.5 border border-border/40 select-text">
                         {highlightSnippet(r.snippet, query)}
@@ -207,7 +232,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ library, onOpenDocReader
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => onOpenDocReader(r.domain)}
+                      onClick={() => onOpenDocReader(r.domain, r.url)}
                       className="h-8 text-xs text-primary border-primary/30 hover:bg-primary/10 interactive-scale"
                     >
                       <BookOpen className="h-3.5 w-3.5 mr-1.5" strokeWidth={1.5} />

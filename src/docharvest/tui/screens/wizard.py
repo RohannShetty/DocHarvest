@@ -467,15 +467,16 @@ class WizardSurface(VerticalScroll):
         )
         self.query_one("#form-region", Vertical).disabled = False
         self.query_one("#start-btn", Button).disabled = False
+        status = "Capture failed:" if not result.pages_captured else ("Partial capture:" if result.partial else "Captured")
         self.query_one("#status-line", Static).update(
-            f"Captured {result.pages_captured} pages in {duration:.1f}s"
+            f"{status} {result.pages_captured} pages in {duration:.1f}s"
         )
         self._render_summary(run)
         # Bring the result into view regardless of terminal height.
         self.query_one("#summary-card").scroll_visible(duration=0)
         self.app.notify(
-            f"Captured {result.pages_captured} pages from {result.source_url}",
-            severity="information",
+            f"{status} {result.pages_captured} pages from {result.source_url}",
+            severity="warning" if result.partial or not result.pages_captured else "information",
         )
 
     def on_wizard_failed(self, event: WizardFailed) -> None:
@@ -507,6 +508,8 @@ class WizardSurface(VerticalScroll):
         stats = (
             f"  [b]{result.pages_captured}[/b] pages captured"
             f" · {result.skipped} skipped"
+            f" · {result.pages_failed} failed · {result.pages_revalidated} unchanged"
+            f" · {result.pages_retained} retained"
             f" · {run.duration_s:.1f}s"
         )
         head.update(chip + stats)
@@ -534,6 +537,8 @@ class WizardSurface(VerticalScroll):
                     row("BOOK", result.book_file),
                     row("MANIFEST", result.manifest_file),
                     row("SNAPSHOT", result.version_id),
+                    row("REPORT", result.report_path),
+                    row("PARTIAL", result.partial_path),
                 ]
             )
         )
@@ -543,7 +548,7 @@ class WizardSurface(VerticalScroll):
         run = self.app.state.last_run
         target = None
         if run and run.result:
-            target = run.result.local_path or run.result.library_path
+            target = run.result.partial_path or run.result.local_path or run.result.library_path
         if target is None:
             self.app.notify("Nothing captured yet.", severity="warning")
             return

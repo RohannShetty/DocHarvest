@@ -15,6 +15,9 @@ import { OnboardingTour } from "@/components/OnboardingTour"
 import { Toaster } from "@/components/ui/sonner"
 import { pyApi } from "@/lib/bridge"
 import { useLibrary } from "@/hooks/useLibrary"
+import { useCaptureStream } from "@/views/CaptureStudio/hooks/useCaptureStream"
+import { Button } from "@/components/ui/button"
+import { Activity, Square } from "lucide-react"
 
 const THEME_STORAGE_KEY = "docharvest_theme"
 
@@ -48,9 +51,12 @@ export function App() {
   
   // Global Cached Library State
   const { library, loadingLibrary, refresh: refreshLibrary } = useLibrary()
+  const captureController = useCaptureStream(refreshLibrary)
   
   // Modal State
-  const [readerDomain, setReaderDomain] = useState<string | null>(null)
+  const [readerTarget, setReaderTarget] = useState<{domain: string; sourceUrl?: string} | null>(null)
+  const readerDomain = readerTarget?.domain || null
+  const openReader = (domain: string, sourceUrl?: string) => setReaderTarget({ domain, sourceUrl })
   const [exportDomain, setExportDomain] = useState<string | undefined>(undefined)
   const [diffDomain, setDiffDomain] = useState<string | undefined>(undefined)
 
@@ -168,7 +174,8 @@ export function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background font-sans text-foreground">
+    <div className="flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-background font-sans text-foreground md:flex-row">
+      <a href="#desktop-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-background focus:p-3">Skip to workspace</a>
       {/* Collapsible Modern Sidebar */}
       <AppSidebar
         activeTab={activeTab}
@@ -183,28 +190,41 @@ export function App() {
       />
 
       {/* Main Workspace Area */}
-      <main id="desktop-main" tabIndex={-1} className="flex-1 flex flex-col overflow-y-auto relative bg-background/50">
-        {activeTab === "capture" && (
+      <main id="desktop-main" tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-background/50">
+        {activeTab !== "capture" && captureController.busy && (
+          <div role="status" className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-card px-4 py-2">
+            <Activity className="h-4 w-4 text-primary" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-sm">
+              {captureController.job?.state === "cancelling" ? "Cancellation requested" : "Capture running"} {captureController.job?.current_url || ""}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setActiveTab("capture")}>View capture</Button>
+            <Button size="sm" variant="outline" className="text-destructive" disabled={!captureController.connected || captureController.actionPending || captureController.job?.state === "cancelling"} onClick={() => void captureController.cancel()}><Square /> Cancel</Button>
+          </div>
+        )}
+        {/* Keep the draft and capture workbench mounted during navigation. Job
+            ownership is App-level and server-backed, so even a full reconnect
+            restores the active capture and queue from the status endpoint. */}
+        <div hidden={activeTab !== "capture"}>
           <CaptureStudio
-            onCaptureCompleted={refreshLibrary}
-            onOpenDocReader={setReaderDomain}
+            controller={captureController}
+            onOpenDocReader={openReader}
             onOpenDiff={handleOpenDiffFromStudio}
             onOpenExport={handleOpenExportFromStudio}
           />
-        )}
+        </div>
         {activeTab === "library" && (
           <LibraryView
             library={library}
             loading={loadingLibrary}
             onRefresh={refreshLibrary}
-            onOpenDocReader={setReaderDomain}
+            onOpenDocReader={openReader}
             onSelectExport={handleSelectExport}
           />
         )}
         {activeTab === "search" && (
           <SearchView
             library={library}
-            onOpenDocReader={setReaderDomain}
+            onOpenDocReader={openReader}
           />
         )}
         {activeTab === "diff" && (
@@ -212,7 +232,7 @@ export function App() {
             library={library}
             selectedDomain={diffDomain}
             theme={theme}
-            onOpenDocReader={setReaderDomain}
+            onOpenDocReader={openReader}
           />
         )}
         {activeTab === "export" && (
@@ -235,7 +255,7 @@ export function App() {
         onOpenChange={setCmdMenuOpen}
         onSelectTab={setActiveTab}
         libraryItems={library}
-        onOpenDocReader={setReaderDomain}
+        onOpenDocReader={openReader}
         onOpenAbout={() => setAboutOpen(true)}
       />
 
@@ -243,7 +263,10 @@ export function App() {
       <DocReaderModal
         domain={readerDomain}
         theme={theme}
-        onClose={() => setReaderDomain(null)}
+        sourceUrl={readerTarget?.sourceUrl}
+        onOpenHistory={(domain) => { setReaderTarget(null); handleOpenDiffFromStudio(domain) }}
+        onOpenExport={(domain) => { setReaderTarget(null); handleOpenExportFromStudio(domain) }}
+        onClose={() => setReaderTarget(null)}
       />
 
       {/* About DocHarvest & Author Modal */}

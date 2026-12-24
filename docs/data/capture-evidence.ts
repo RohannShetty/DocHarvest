@@ -1,5 +1,5 @@
 /**
- * Real output from a DocHarvest run of the current release, captured 2026-11-13.
+ * Historical DocHarvest output recorded 2026-11-13; not a current-release qualification.
  *
  * Source command:
  *   docharvest capture https://docusaurus.io/docs --max-pages 10 --output local -o .work/capture-evidence

@@ -24,10 +24,17 @@ class NextraProvider(Provider):
     priority = 75
 
     PROBE_MD = True
+    # Match chrome class tokens, not substrings inside utility classes such as
+    # x:min-h-[calc(100vh-var(--nextra-navbar-height))] on a content article.
     EXTRA_CHROME_SELECTORS = (
-        '[class*="nextra-breadcrumb"]',
-        '[class*="nextra-nav"]',
-        '[class*="nextra-toc"]',
+        ".nextra-breadcrumb",
+        ".nextra-breadcrumbs",
+        ".nextra-nav",
+        ".nextra-nav-container",
+        ".nextra-navbar",
+        ".nextra-navbar-blur",
+        ".nextra-toc",
+        ".nextra-toc-container",
     )
     CONTENT_SELECTORS = (
         'article[class*="nextra-content"]',

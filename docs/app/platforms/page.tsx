@@ -66,7 +66,7 @@ const CRAWL_CONTROLS = [
   },
   {
     flag: '--max-pages <n>',
-    purpose: 'Bound the maximum number of pages captured in a run (omit for unlimited).',
+    purpose: 'Bound the number of pages for a small sample; omit to attempt the available documentation in scope.',
   },
   {
     flag: '--workers <n>',
@@ -96,7 +96,7 @@ export default function PlatformsPage() {
           <h1 className="sheet-display mt-4 max-w-[18ch] text-ink">
             Capture the docs you need.
           </h1>
-          <p className="mt-4 max-w-[55ch] text-xl font-semibold text-ink">Start with a scoped capture, then check how your platform is handled.</p>
+          <p className="mt-4 max-w-[55ch] text-xl font-semibold text-ink">Capture public documentation and choose scope or page limits when needed.</p>
           <p className="sheet-body mt-5 max-w-[64ch] text-lg">
             At capture start, <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.9em] text-ink">ProviderRegistry.detect()</code>{' '}
             inspects the seed URL in priority order from <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.9em] text-ink">100</code>{' '}
@@ -109,7 +109,7 @@ export default function PlatformsPage() {
 
           <div className={styles.quick}>
             <div><strong><a href="#crawl-controls">Set crawl boundaries</a></strong><span>Choose the path, filters, and page limit.</span></div>
-            <div><strong><a href="#provider-reference">Find a dedicated reader</a></strong><span>Inspect the detection order and extraction strategy.</span></div>
+            <div><strong><a href="#provider-reference">Find a dedicated reader</a></strong><span>Inspect readers and extraction methods, not a guarantee that every example is currently reachable.</span></div>
           </div>
         </div>
       </section>
@@ -118,10 +118,10 @@ export default function PlatformsPage() {
         <div className="mx-auto w-full max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20">
           <div className="max-w-[58ch]">
             <p className="sheet-label text-match">Crawl controls</p>
-            <h2 className="sheet-head mt-3 text-ink">Start small and set boundaries.</h2>
+            <h2 className="sheet-head mt-3 text-ink">Capture within meaningful boundaries.</h2>
             <p className="sheet-body mt-4">
               Every capture runs through the single <code className="bg-bond-2 px-1.5 py-0.5 font-mono text-[0.85em] text-ink">docharvest.api.capture()</code>{' '}
-              facade, whether invoked from the CLI, TUI, Desktop GUI, or MCP server.
+              facade, whether invoked from the CLI, TUI, Desktop GUI, or MCP server. A full-scope attempt is best-effort, not a guarantee against inaccessible pages, changing sites or access restrictions.
             </p>
           </div>
 

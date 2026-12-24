@@ -28,6 +28,7 @@ from docharvest.providers.base import (
 from docharvest.utils import create_session
 from docharvest.utils.config import CAPTURE_DEFAULTS
 from docharvest.utils.discovery import discover_from_llms_txt, discover_from_sitemap
+from docharvest.utils.crawl_policy import CrawlPolicyError, guarded_session
 
 logger = logging.getLogger(__name__)
 
@@ -125,11 +126,21 @@ class _SingleCallSession:
         self._session = session
         self._target_url = target_url
         self.last_response = None
+        self._prefetched = None
+        self.responses = []
+
+    def prefetch(self):
+        self._prefetched = self.get(self._target_url)
+        return self._prefetched
 
     def get(self, url: str, **kwargs):
-        resp = self._session.get(url, **kwargs)
+        if url == self._target_url and self._prefetched is not None:
+            resp, self._prefetched = self._prefetched, None
+        else:
+            resp = self._session.get(url, **kwargs)
         if url == self._target_url:
             self.last_response = resp
+        self.responses.append((url, resp))
         return resp
 
     def __getattr__(self, name: str):
@@ -208,6 +219,7 @@ def _bfs_crawl(
     timeout: float = 20.0,
     cancel_check: Optional[callable] = None,
     progress_callback: Optional[callable] = None,
+    page_allowed=None,
 ) -> list[str]:
     """BFS crawl from *start_url*, extracting same-domain ``<a>`` links.
 
@@ -258,7 +270,10 @@ def _bfs_crawl(
             logger.info("BFS crawl cancelled by user")
             break
         current = queue.popleft()
-        result.append(current)
+        if _is_excluded(urlparse(current).path, exclude_patterns):
+            continue
+        if page_allowed is None or page_allowed(current):
+            result.append(current)
 
         if progress_callback:
             progress_callback({
@@ -322,7 +337,9 @@ def _bfs_crawl(
         except Exception:
             continue
 
-        for link in links:
+        for link in sorted(links):
+            if not same_domain(link, start_url) or (page_allowed is not None and not page_allowed(link)):
+                continue
             norm = normalize_url(link)
             if norm not in visited:
                 visited.add(norm)
@@ -351,6 +368,10 @@ def stream_download(
     cancel_check: Optional[callable] = None,
     render: bool = False,
     min_content_chars: int = CAPTURE_DEFAULTS["min_content_chars"],
+    incremental: bool | None = None,
+    collect_validators: bool = False,
+    previous_pages: tuple[str, ...] = (),
+    library_base=None,
 ) -> dict:
     """Download an entire documentation site.
 
@@ -381,6 +402,8 @@ def stream_download(
         session = owned_session
 
     try:
+        session = guarded_session(url, session, cancel_check=cancel_check)
+        session.check(url)
         return _stream_download_with_session(
             url=url,
             max_pages=max_pages,
@@ -394,7 +417,21 @@ def stream_download(
             cancel_check=cancel_check,
             render=render,
             min_content_chars=min_content_chars,
+            incremental=incremental,
+            collect_validators=collect_validators,
+            previous_pages=previous_pages,
+            library_base=library_base,
         )
+    except CrawlPolicyError as exc:
+        if cancel_check and cancel_check():
+            raise RuntimeError("Capture aborted by user") from exc
+        reason = str(exc)
+        if progress_callback:
+            progress_callback({"phase": "error", "url": url, "error": reason})
+            progress_callback({"phase": "done", "pages": 0, "errors": 1, "error": reason,
+                               "provider": getattr(provider, "name", "generic")})
+        return {"pages": [], "provider": getattr(provider, "name", "generic"),
+                "error": reason, "discovered": 1, "failed": 1, "failed_urls": [(url, reason)]}
     finally:
         if owned_session is not None:
             owned_session.close_all()
@@ -414,6 +451,10 @@ def _stream_download_with_session(
     cancel_check: Optional[callable],
     render: bool,
     min_content_chars: int,
+    incremental: bool | None,
+    collect_validators: bool,
+    previous_pages: tuple[str, ...],
+    library_base,
 ) -> dict:
 
     domain = canonical_domain(url)
@@ -430,139 +471,113 @@ def _stream_download_with_session(
     if progress_callback:
         progress_callback({"phase": "discovery", "status": "start", "url": url})
 
-    total_size_kb = 0.0
-    pages_downloaded = 0
-    pages_errored = 0
-
-    # ── Discovery ────────────────────────────────────────────────
-    discovered_urls: set[str] = set()
-
-    # Try provider-specific discovery (llms.txt / sitemap)
-    try:
-        discovered_urls = provider.discover_urls(url, session)
-    except Exception as e:
-        logger.debug("Provider discovery failed: %s", e)
-
-    # Fallback: try generic discovery methods
-    if not discovered_urls:
-        try:
-            discovered_urls = discover_from_llms_txt(url, session)
-        except Exception:
-            pass
-    if not discovered_urls:
-        try:
-            discovered_urls = discover_from_sitemap(url, session)
-        except Exception:
-            pass
-
-    if progress_callback:
-        progress_callback({
-            "phase": "discovery",
-            "status": "done",
-            "discovered": len(discovered_urls),
-            "url": url,
-        })
-
-    logger.info("Discovered %d URLs for %s", len(discovered_urls), domain)
-
-    # ── Filter discovered URLs by scope + exclusions + language ──
-    # Explicit path_scope prefixes win; otherwise a sub-page input URL
-    # auto-expands to its documentation root (e.g., /docs/installation -> /docs).
-    # Language segments (/zh-cn/, /pt/…) are always filtered out.
+    # ── Discovery and scope ───────────────────────────────────────
     input_path = urlparse(url).path.rstrip("/")
     implicit_scope = input_path
-
-    _DOC_ROOT_NAMES = {
-        "docs", "doc", "documentation", "guide", "guides",
-        "manual", "handbook", "tutorial", "tutorials", "learn",
-        "api", "reference", "help",
+    doc_roots = {
+        "docs", "doc", "documentation", "guide", "guides", "manual",
+        "handbook", "tutorial", "tutorials", "learn", "api", "reference",
+        "help", "wiki", "kb", "knowledge", "knowledge-base",
     }
+    parts = [p for p in input_path.split("/") if p]
+    doc_index = next((i for i, part in enumerate(parts) if part.lower() in doc_roots), None)
+    single_article = False
     if not scope_prefixes and input_path:
-        parts = [p for p in input_path.split("/") if p]
-        for i, seg in enumerate(parts):
-            if seg.lower() in _DOC_ROOT_NAMES:
-                implicit_scope = "/" + "/".join(parts[:i + 1])
-                break
-        else:
-            if len(parts) > 1 and (parts[-1].endswith((".html", ".htm", ".md")) or len(parts) >= 2):
+        if doc_index is not None:
+            implicit_scope = "/" + "/".join(parts[:doc_index + 1])
+        elif provider.name == "generic":
+            # An article is a complete document, not an instruction to crawl
+            # every unrelated article on the publisher's site.
+            try:
+                from bs4 import BeautifulSoup
+                seed_response = session.get(url, timeout=timeout)
+                if seed_response.status_code == 200:
+                    soup = BeautifulSoup(decode_response(seed_response), "html.parser")
+                    single_article = bool(
+                        soup.select_one('meta[property="og:type"][content="article"], '
+                                        'meta[property="article:published_time"], '
+                                        '[itemtype*="schema.org/Article"], [itemtype*="schema.org/NewsArticle"], '
+                                        '[itemtype*="schema.org/BlogPosting"]')
+                        or (parts[0].lower() in {"blog", "posts", "news", "articles"}
+                            and len(parts) > 1 and soup.find("article"))
+                    )
+            except Exception:
+                pass
+            if not single_article and len(parts) > 1:
                 implicit_scope = "/" + "/".join(parts[:-1])
+        elif len(parts) > 1:
+            implicit_scope = "/" + "/".join(parts[:-1])
 
-    seed_lang_segments = frozenset(
-        seg
-        for seg in (s.replace("_", "-").lower() for s in urlparse(url).path.split("/") if s)
-        if seg in _LANG_CODES
-    )
+    effective_scope = scope_prefixes or ((implicit_scope,) if implicit_scope else ())
+    root_norm = normalize_url(url)
+    previous_norm = {normalize_url(u) for u in previous_pages}
+    seed_languages = frozenset(seg for seg in
+        (s.replace("_", "-").lower() for s in parts) if seg in _LANG_CODES)
 
-    def _is_english_url(u: str) -> bool:
-        """True if *u* is inside scope, not excluded, and not a translation."""
-        p = urlparse(u).path.rstrip("/")
-        if not _within_scope(p, scope_prefixes):
+    def allowed(u: str) -> bool:
+        parsed = urlparse(u)
+        if parsed.scheme not in ("http", "https") or not same_domain(u, url):
             return False
-        if not scope_prefixes and implicit_scope and not _matches_prefix(p, implicit_scope):
+        if single_article and normalize_url(u) != root_norm:
             return False
-        if _is_excluded(p, exclude_patterns):
-            return False
-        return not _segment_is_lang(u, exempt_langs=seed_lang_segments)
+        path = parsed.path.rstrip("/")
+        return (_within_scope(path, effective_scope)
+                and not _is_excluded(path, exclude_patterns)
+                and not _segment_is_lang(u, exempt_langs=seed_languages))
 
-    if discovered_urls:
-        filtered = {u for u in discovered_urls if _is_english_url(u)}
-        if len(filtered) < len(discovered_urls):
-            logger.info(
-                "Filtered %d → %d URLs (scope=%s excludes=%s, English only)",
-                len(discovered_urls), len(filtered),
-                scope_prefixes or implicit_scope or "/", exclude_patterns,
-            )
-        if not filtered:
-            # Never fall back to the unfiltered set — surface the mismatch.
-            logger.warning(
-                "All %d discovered URLs were filtered out for %s "
-                "(scope=%s); nothing to download.",
-                len(discovered_urls), url, scope_prefixes or implicit_scope or "/",
-            )
-            if progress_callback:
-                progress_callback({
-                    "phase": "warning",
-                    "type": "warning",
-                    "message": (
-                        f"All {len(discovered_urls)} discovered URLs were filtered "
-                        f"out by scope/exclusions; nothing to download."
-                    ),
-                    "url": url,
-                })
-        discovered_urls = filtered
-
-    # ── Prepare crawl frontier ───────────────────────────────────
-    if discovered_urls:
-        # Discovered URLs are the complete set — sorted for deterministic
-        # book order (sets have no stable iteration order).
-        crawl_urls = sorted(discovered_urls)
+    discovered_urls: set[str] = set()
+    if single_article:
+        discovered_urls = {url}
     else:
-        # No discovery method worked — BFS crawl from root, extracting
-        # same-domain <a> links up to a safety cap.
-        logger.info("No discovery data; starting BFS crawl from %s", url)
-        crawl_urls = _bfs_crawl(
-            url,
-            provider,
-            session,
+        try:
+            discovered_urls.update(provider.discover_urls(url, session) or ())
+        except Exception as exc:
+            logger.debug("Provider discovery failed: %s", exc)
+        if not discovered_urls:
+            for discover in (discover_from_llms_txt, discover_from_sitemap):
+                try:
+                    discovered_urls.update(discover(url, session) or ())
+                except Exception as exc:
+                    logger.debug("Discovery failed: %s", exc)
+
+    # A sitemap for the entire host may not list the selected sub-portal.
+    # Such an inventory is irrelevant, so crawl links within the selected
+    # scope. Conversely, never fall back to an unfiltered inventory when
+    # every relevant candidate was excluded by explicit filters.
+    def in_selected_scope(u):
+        parsed = urlparse(u)
+        return (parsed.scheme in ("http", "https") and same_domain(u, url)
+                and _within_scope(parsed.path.rstrip("/"), effective_scope)
+                and (not single_article or normalize_url(u) == root_norm))
+    had_discovery = any(in_selected_scope(u) for u in discovered_urls)
+    by_norm = {normalize_url(u): u for u in sorted(discovered_urls) if allowed(u)}
+    if had_discovery:
+        if not by_norm:
+            logger.warning("All discovered URLs were filtered out for %s", url)
+            if progress_callback:
+                progress_callback({"phase": "warning", "type": "warning", "url": url,
+                    "message": "All discovered URLs were filtered out by scope/exclusions; nothing to download."})
+        crawl_urls = list(by_norm.values())
+    else:
+        crawl_urls = _bfs_crawl(url, provider, session,
             max_pages=max_pages if max_pages else None,
-            path_scope=path_scope,
-            exclude_paths=exclude_paths,
-            timeout=timeout,
-            cancel_check=cancel_check,
-            progress_callback=progress_callback,
-        )
-        # Language filter applies to BFS output too.
-        if crawl_urls:
-            bfs_filtered = [
-                u for u in crawl_urls
-                if not _segment_is_lang(u, exempt_langs=seed_lang_segments)
-            ]
-            if len(bfs_filtered) != len(crawl_urls):
-                logger.info(
-                    "Language filter removed %d BFS URL(s)",
-                    len(crawl_urls) - len(bfs_filtered),
-                )
-            crawl_urls = bfs_filtered
+            path_scope=effective_scope, exclude_paths=exclude_patterns,
+            timeout=timeout, cancel_check=cancel_check,
+            progress_callback=progress_callback, page_allowed=allowed)
+
+    # Previously captured in-scope URLs missing from a new inventory are
+    # checked, not deleted merely because a sitemap is incomplete.
+    if not max_pages and (crawl_urls or not had_discovery):
+        known = {normalize_url(u) for u in crawl_urls}
+        crawl_urls.extend(u for u in sorted(previous_pages) if allowed(u)
+                          and normalize_url(u) not in known)
+    # Explicit article input is always represented by its original URL.
+    crawl_urls = list(dict.fromkeys(crawl_urls))
+    discovered_count = len(crawl_urls)
+    if progress_callback:
+        progress_callback({"phase": "discovery", "status": "done",
+                           "discovered": discovered_count, "url": url})
+    logger.info("Discovered %d in-scope URLs for %s", discovered_count, domain)
 
     if cancel_check and cancel_check():
         raise RuntimeError("Capture aborted by user")
@@ -571,179 +586,210 @@ def _stream_download_with_session(
     if max_pages:
         crawl_urls = crawl_urls[:max_pages]
 
-    # ── Download ─────────────────────────────────────────────────
-    lock = threading.Lock()
+    # ── Download ──────────────────────────────────────────────────
     url_content: dict[str, str] = {}
     revalidated_urls: set[str] = set()
-    root_norm = normalize_url(url)
+    failed_urls: list[tuple[str, str]] = []
+    removed_urls: list[str] = []
     root_error: str | None = None
+    pending_render: list[tuple[str, str]] = []
+    guard = session
 
-    # SPIKE 026: opt-in conditional revalidation. Off by default; when on,
-    # page GETs carry validators and a 304 reuses the cached HTML body.
-    changed_only = False
-    try:
-        from .revalidate import ConditionalSession, changed_only_enabled, load_cache, save_cache
+    # The facade owns the cache commit after publication. Legacy opt-in
+    # low-level captures retain the existing environment switch.
+    from .revalidate import ConditionalSession, changed_only_enabled, load_cache, save_cache
+    legacy_cache = incremental is None and changed_only_enabled()
+    changed_only = (legacy_cache if incremental is None else incremental)
+    # Native Markdown may be a different HTTP resource from the HTML URL.
+    # Do not attach HTML validators to its extracted body.
+    changed_only = bool(changed_only and not render and not provider.PROBE_MD)
+    cache_enabled = bool((changed_only or collect_validators) and not render and not provider.PROBE_MD)
+    if cache_enabled:
+        session = ConditionalSession(session, load_cache(domain, base_dir=library_base) if changed_only else {},
+                                     crawl_urls, domain=domain, base_dir=library_base)
 
-        changed_only = changed_only_enabled()
-        if changed_only:
-            session = ConditionalSession(
-                session, load_cache(domain), crawl_urls, domain=domain
-            )
-    except Exception:  # noqa: BLE001 - the prototype must never break a capture
-        changed_only = False
+    def restricted(resp, html: str) -> str | None:
+        status = getattr(resp, "status_code", 200)
+        if status in (401, 403, 407, 429, 451):
+            return f"Anti-bot / access blocked (HTTP {status})"
+        if status == 503:
+            return "Service unavailable (HTTP 503)"
+        if not html.strip():
+            return None
+        from bs4 import BeautifulSoup
+        import json
+        soup = BeautifulSoup(html, "html.parser")
+        title = soup.title.get_text(" ", strip=True).lower() if soup.title else ""
+        heading = soup.find("h1")
+        first_heading = heading.get_text(" ", strip=True).lower() if heading else ""
+        # Check structural challenge markers, not arbitrary prose discussing
+        # security. Long interstitials cannot pass merely due to their size.
+        challenge_titles = ("just a moment", "attention required", "verify you are human",
+                            "checking your browser", "access denied", "403 forbidden")
+        challenge_ui = soup.select_one(
+            '#challenge-form, #challenge-running, #cf-browser-verification, '
+            '#cf-challenge-running, form[action*="/cdn-cgi/challenge"], '
+            'iframe[src*="captcha-delivery.com"], iframe[src*="challenge-platform"]')
+        def exact_title(value, phrases):
+            value = re.split(r"\s*[|–—]\s*", value, maxsplit=1)[0].strip(" .!…")
+            return value in phrases
+        if challenge_ui or exact_title(title, challenge_titles) or exact_title(first_heading, challenge_titles):
+            return "Anti-bot challenge / blocked"
+        access_titles = ("sign in", "log in", "login required", "subscription required",
+                         "subscribe to continue", "members only", "authentication required")
+        if any(title.startswith(x) or first_heading.startswith(x) for x in access_titles):
+            if soup.select_one('input[type="password"], form, [data-paywall], [class*="paywall"]') or "required" in title or "to continue" in first_heading:
+                return "Restricted content / authentication or subscription required"
 
-    # Playwright's sync API is thread-bound, so render mode uses one shared
-    # browser on the calling thread; the non-render path stays parallel.
-    renderer = None
-    if render:
-        from .utils.renderer import HeadlessRenderer, is_render_available
+        def restricted_ld(value):
+            if isinstance(value, dict):
+                flag = value.get("isAccessibleForFree")
+                if flag is False or (isinstance(flag, str) and flag.lower() == "false"):
+                    return True
+                return any(restricted_ld(v) for v in value.values())
+            return isinstance(value, list) and any(restricted_ld(v) for v in value)
+        for meta in soup.select('script[type="application/ld+json"]'):
+            try:
+                if restricted_ld(json.loads(meta.get_text() or meta.string or "")):
+                    return "Restricted content / paywall"
+            except (ValueError, TypeError):
+                pass
+        # Some native endpoints return plain text interstitials even with
+        # HTTP 200. Match the opening heading, not an ordinary article's body.
+        if not soup.find(["html", "body", "article", "main"]):
+            first = html.lstrip().splitlines()[0].lstrip("# ").lower()
+            if exact_title(first, challenge_titles + access_titles):
+                return "Restricted content / challenge response"
+        return None
 
-        if not is_render_available():
-            raise RuntimeError(
-                "Headless rendering requires Playwright. Install with: "
-                "pip install \"docharvest[render]\" && playwright install chromium"
-            )
-        renderer = HeadlessRenderer()
+    def valid(content: str) -> bool:
+        return bool(content and len(content.strip()) >= min_content_chars)
 
-    def download_one(url_to_fetch: str) -> tuple[Optional[str], str, Optional[str]]:
-        """Download a single URL, return (content, url, error)."""
-        nonlocal pages_downloaded, pages_errored, total_size_kb, root_error
+    def download_one(target: str) -> tuple[str | None, str, str | None, bool, bool]:
+        """Return content, URL, error, revalidated, explicitly removed."""
         if cancel_check and cancel_check():
-            return None, url_to_fetch, "Cancelled"
-        call_session = _SingleCallSession(session, url_to_fetch)
+            return None, target, "Cancelled", False, False
+        call_session = _SingleCallSession(session, target)
         try:
-            content = ""
-            render_error: str | None = None
-            cached_markdown: str | None = None
-            if changed_only and isinstance(session, ConditionalSession):
-                # Warm the conditional GET once. A 304 resolves to the stored
-                # page Markdown, which is returned as-is (already link-rewritten
-                # and frontmatter-free), skipping provider extraction.
-                call_session.get(url_to_fetch)
-                cached_markdown = session.revalidated_markdown(url_to_fetch)
+            resp = call_session.prefetch()
+            html = decode_response(resp) if getattr(resp, "status_code", 0) == 200 else ""
+            denied = restricted(resp, html)
+            if denied:
+                return None, target, denied, False, False
+            cached = session.revalidated_markdown(target) if changed_only else None
+            if cached is not None and valid(cached):
+                return cached, target, None, True, False
+            content = provider.extract_content(target, call_session)
+            # A native .md probe can itself return a 200 interstitial. An
+            # explicitly public HTML page may still be extracted, but never
+            # accept the restricted probe body or render it.
+            for fetched, observed in call_session.responses:
+                if fetched != target and getattr(observed, "status_code", 0) == 200:
+                    probe_denied = restricted(observed, decode_response(observed))
+                    if probe_denied:
+                        content = (provider._extract_md_from_html(html) if html and
+                                   getattr(resp, "status_code", 0) == 200 else "")
+                        break
+            if valid(content):
+                return content, target, None, False, False
+            # A provider-specific extractor can fail on a legitimate page.
+            # Reuse the same permitted HTML and require a semantic root for the
+            # generic fallback; never treat an entire interstitial/nav as article.
+            if html and not looks_like_spa_shell(html) and provider.name != "generic":
+                from bs4 import BeautifulSoup
+                from .providers.generic import GenericProvider
+                soup = BeautifulSoup(html, "html.parser")
+                if soup.select_one('main, article, [role="main"]'):
+                    fallback = GenericProvider._extract_md_from_html(html)
+                    if valid(fallback):
+                        return fallback, target, None, False, False
+            if getattr(resp, "status_code", 0) in (404, 410) and normalize_url(target) in previous_norm:
+                return None, target, f"HTTP {resp.status_code}", False, True
+            if getattr(resp, "status_code", 0) != 200:
+                return None, target, f"HTTP {getattr(resp, 'status_code', 0)}", False, False
+            reason = "Client-rendered SPA shell (try --render)" if looks_like_spa_shell(html) else "Content too short"
+            return None, target, guard.reason(target) or reason, False, False
+        except Exception as exc:
+            return None, target, guard.reason(target) or str(exc)[:200], False, False
 
-            if cached_markdown is not None:
-                content = cached_markdown
-            elif render:
-                try:
-                    html = renderer.render_url(url_to_fetch)
-                    if hasattr(provider, "_extract_md_from_html"):
-                        content = provider._extract_md_from_html(html)
-                    else:
-                        from markdownify import markdownify as md
-                        content = md(html, heading_style="ATX").strip()
-                except Exception as exc:
-                    # Remember the failure but do NOT emit an error yet: the
-                    # HTTP fallback below may still succeed, and a rendered
-                    # fallback is not a capture error.
-                    render_error = str(exc)
-                    logger.warning("Render failed for %s: %s; falling back to provider extract", url_to_fetch, exc)
-                    content = provider.extract_content(url_to_fetch, call_session)
-            else:
-                content = provider.extract_content(url_to_fetch, call_session)
-
-            if cancel_check and cancel_check():
-                return None, url_to_fetch, "Cancelled"
-            if not content or len(content.strip()) < min_content_chars:
-                # Both render and the HTTP fallback failed to produce usable
-                # content: surface ONE error, preferring the render reason.
-                if render_error:
-                    err_detail = f"Render failed: {render_error}"
-                else:
-                    err_detail = "Content too short"
-                    resp = call_session.last_response
-                    if resp is not None:
-                        try:
-                            h = decode_response(resp)
-                            if looks_like_challenge_or_blocked(h, resp.status_code):
-                                err_detail = "Anti-bot challenge / blocked"
-                            elif looks_like_spa_shell(h):
-                                err_detail = "Client-rendered SPA shell (try --render)"
-                        except Exception:
-                            pass
-                with lock:
-                    pages_errored += 1
-                    if normalize_url(url_to_fetch) == root_norm and root_error is None:
-                        root_error = err_detail
-                if progress_callback:
-                    progress_callback({
-                        "phase": "error",
-                        "url": url_to_fetch,
-                        "error": err_detail,
-                    })
-                return None, url_to_fetch, err_detail
-
-            with lock:
-                pages_downloaded += 1
-                size_kb = len(content.encode("utf-8")) / 1024
-                total_size_kb += size_kb
-                if cached_markdown is not None:
-                    revalidated_urls.add(url_to_fetch)
-
-            title = provider.extract_title(content, url_to_fetch)
-
+    def accept(result, *, defer_render=True):
+        nonlocal root_error
+        content, target, error, reused, removed = result
+        if removed:
+            removed_urls.append(target)
+            return
+        if content:
+            url_content[target] = content
+            if reused:
+                revalidated_urls.add(target)
             if progress_callback:
-                progress_callback({
-                    "phase": "downloaded",
-                    "url": url_to_fetch,
-                    "title": title,
-                    "size_kb": round(size_kb, 1),
-                    "provider": provider.name,
-                })
-
-            return content, url_to_fetch, None
-
-        except Exception as e:
-            with lock:
-                pages_errored += 1
-            error_msg = str(e)[:100]
-            if progress_callback:
-                progress_callback({
-                    "phase": "error",
-                    "url": url_to_fetch,
-                    "error": error_msg,
-                })
-            return None, url_to_fetch, error_msg
+                progress_callback({"phase": "downloaded", "url": target,
+                    "title": provider.extract_title(content, target),
+                    "size_kb": round(len(content.encode("utf-8")) / 1024, 1),
+                    "provider": provider.name, "revalidated": reused})
+            return
+        error = error or "No content"
+        if defer_render and "SPA shell" in error:
+            pending_render.append((target, error))
+            return
+        failed_urls.append((target, error))
+        if normalize_url(target) == root_norm and root_error is None:
+            root_error = error
+        if progress_callback:
+            progress_callback({"phase": "error", "url": target, "error": error})
 
     if render:
+        from .utils.renderer import is_render_available
+        if not is_render_available():
+            raise RuntimeError('Headless rendering requires Playwright. Install with: pip install "docharvest[render]" && playwright install chromium')
+
+    executor = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = {executor.submit(download_one, target): target for target in crawl_urls}
+        for future in as_completed(futures):
+            if cancel_check and cancel_check():
+                executor.shutdown(wait=False, cancel_futures=True)
+                raise RuntimeError("Capture aborted by user")
+            result = future.result()
+            if render and result[0] and not result[3]:
+                # An explicitly requested render still undergoes a static
+                # access check first, so it never retries a blocked resource.
+                pending_render.append((result[1], "Explicit rendering"))
+                url_content[result[1]] = result[0]  # valid fallback
+            else:
+                accept(result)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    if pending_render:
+        from .utils.renderer import HeadlessRenderer, is_render_available
+        renderer = HeadlessRenderer() if is_render_available() else None
         try:
-            for u in crawl_urls:
+            for target, error in pending_render:
                 if cancel_check and cancel_check():
                     raise RuntimeError("Capture aborted by user")
-                content, fetched_url, error = download_one(u)
-                if content:
-                    url_content[fetched_url] = content
+                fallback = url_content.pop(target, None)
+                if renderer is not None:
+                    try:
+                        html = renderer.render_url(target, request_guard=guard.permit)
+                        if restricted(None, html) or looks_like_spa_shell(html):
+                            raise CrawlPolicyError("Rendered content is restricted or empty")
+                        content = provider._extract_md_from_html(html)
+                        if valid(content):
+                            accept((content, target, None, False, False), defer_render=False)
+                            continue
+                    except Exception as exc:
+                        error = f"Render failed: {exc}"
+                if fallback:
+                    accept((fallback, target, None, False, False), defer_render=False)
+                else:
+                    accept((None, target, error, False, False), defer_render=False)
         finally:
             if renderer is not None:
                 renderer.close()
-    else:
-        executor = ThreadPoolExecutor(max_workers=workers)
-        try:
-            futures = {executor.submit(download_one, u): u for u in crawl_urls}
-            for future in as_completed(futures):
-                if cancel_check and cancel_check():
-                    # Do NOT use a `with ThreadPoolExecutor` block here: its
-                    # __exit__ calls shutdown(wait=True) and blocks until every
-                    # in-flight request finishes, so a cancel could hang for
-                    # the full network timeout. Shut down without waiting.
-                    executor.shutdown(wait=False, cancel_futures=True)
-                    raise RuntimeError("Capture aborted by user")
-                content, fetched_url, error = future.result()
-                if content:
-                    url_content[fetched_url] = content
-        finally:
-            executor.shutdown(wait=False, cancel_futures=True)
 
-    if changed_only and isinstance(session, ConditionalSession):
-        try:
-            save_cache(domain, session.cache)
-        except Exception:  # noqa: BLE001 - cache persistence is best-effort
-            pass
-        logger.info(
-            "Changed-only refresh: %d page(s) revalidated, %d fetched",
-            session.revalidated,
-            session.fetched,
-        )
+    if cancel_check and cancel_check():
+        raise RuntimeError("Capture aborted by user")
 
     # ── Assemble content ─────────────────────────────────────────
     # Deterministic order: follow crawl_urls order (discovery/BFS order),
@@ -769,53 +815,40 @@ def _stream_download_with_session(
             }
         )
 
-    if not page_dicts or not any(p["content"].strip() for p in page_dicts):
-        # Diagnostic detection for empty crawl (reuse root_error when already
-        # observed on the seed URL so we don't fire a duplicate GET).
-        err_msg = root_error or "No content downloaded"
-        if root_error is None:
-            try:
-                root_resp = session.get(url, timeout=10)
-                root_html = decode_response(root_resp)
-                if looks_like_challenge_or_blocked(root_html, root_resp.status_code):
-                    err_msg = "Anti-bot challenge detected (Cloudflare/DataDome blocked static requests)"
-                elif looks_like_spa_shell(root_html):
-                    err_msg = "Client-rendered SPA detected (no readable content in static HTML — try --render)"
-            except Exception:
-                pass
+    pages_errored = len(failed_urls)
+    total_size_kb = sum(len(p["content"].encode("utf-8")) for p in page_dicts) / 1024
+    validators = {}
+    if cache_enabled:
+        # Only successfully extracted pages can contribute validators. The
+        # stored Markdown hash (not the response HTML hash) binds the cache
+        # to the exact page body that a later 304 can reuse.
+        from .output_contract import content_hash
+        for page in page_dicts:
+            u = page["url"]
+            entry = session.cache.get(u)
+            if entry:
+                validators[u] = {**entry, "content_hash": content_hash(page["content"].rstrip())}
+        if legacy_cache:
+            save_cache(domain, validators, base_dir=library_base)
 
-        if progress_callback:
-            progress_callback({
-                "phase": "done",
-                "pages": 0,
-                "errors": pages_errored,
-                "total_size_kb": 0,
-                "provider": provider.name,
-                "error": err_msg,
-            })
-        logger.warning("Download produced 0 pages for %s: %s", url, err_msg)
-        return {"pages": [], "provider": provider.name, "error": err_msg}
-
-    # Persistence is owned solely by api.capture(): the facade snapshots
-    # before the crawl and publishes the page tree/book/index afterwards.
-    # The engine must not write the library or the search index itself.
-
+    err_msg = None if page_dicts else root_error or (failed_urls[0][1] if failed_urls else "No content downloaded")
     if progress_callback:
-        progress_callback({
-            "phase": "done",
-            "pages": pages_downloaded,
-            "errors": pages_errored,
-            "total_size_kb": round(total_size_kb, 1),
-            "provider": provider.name,
-            "revalidated": session.revalidated if changed_only else 0,
-        })
+        done = {"phase": "done", "pages": len(page_dicts), "errors": pages_errored,
+                "total_size_kb": round(total_size_kb, 1), "provider": provider.name,
+                "revalidated": len(revalidated_urls)}
+        if err_msg:
+            done["error"] = err_msg
+        progress_callback(done)
+    if err_msg:
+        logger.warning("Download produced 0 pages for %s: %s", url, err_msg)
 
-    return {
-        "pages": page_dicts,
-        "provider": provider.name,
-        "discovered": len(crawl_urls),
-        "failed": pages_errored,
-    }
+    return {"pages": page_dicts, "provider": provider.name,
+            "discovered": discovered_count, "failed": pages_errored,
+            "failed_urls": sorted(failed_urls), "removed_urls": sorted(removed_urls),
+            "revalidated": len(revalidated_urls), "validator_updates": validators,
+            "limited": bool(max_pages and (discovered_count > max_pages or
+                                           (not had_discovery and len(crawl_urls) >= max_pages))),
+            **({"error": err_msg} if err_msg else {})}
 
 
 def download_urls(

@@ -8,7 +8,7 @@ role for Textual; it never names a colour of its own.
 ======================  ==========  ==========================================
 role                     token       what it carries
 ======================  ==========  ==========================================
-canvas                   bond        app background (dark: #09090B, the default)
+canvas                   bond        app background (dark: #0D1C19, the default)
 surface                  bond-3      raised panels, tables (dark)
 panel                    bond-2      wells between canvas and surface
 hairline                 rule        every 1px border

@@ -34,6 +34,7 @@ PINNED_OPTIONS_FIELDS = [
     ("timeout", 20.0),
     ("render", False),
     ("cancel_check", None),
+    ("full_refresh", False),
 ]
 
 PINNED_RESULT_FIELDS = [
@@ -48,6 +49,15 @@ PINNED_RESULT_FIELDS = [
     "book_file",
     "manifest_file",
     "version_id",
+    "discovered",
+    "pages_failed",
+    "failed_urls",
+    "pages_revalidated",
+    "pages_retained",
+    "removed_urls",
+    "partial",
+    "report_path",
+    "partial_path",
 ]
 
 

@@ -1,7 +1,7 @@
 services:
   docharvest:
     build: .
-    image: docharvest:11.8.0
+    image: docharvest:11.9.0
     container_name: docharvest
     command: --help
     volumes:
