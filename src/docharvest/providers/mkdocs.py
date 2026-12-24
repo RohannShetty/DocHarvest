@@ -36,6 +36,9 @@ class MkDocsProvider(Provider):
     )
     CONTENT_SELECTORS = (
         'article[class*="md-content__inner"]',
+        # Material's landing layout uses one parallax content wrapper with
+        # multiple public content sections and an empty standard article.
+        "div.mdx-parallax",
         'div[class*="md-content__inner"]',
         'div[class*="md-content"]',
         'main[class*="md-main"]',
