@@ -95,6 +95,36 @@ def test_assets_are_reproducible_from_the_tokens() -> None:
     )
 
 
+def test_generator_rejects_and_repairs_crlf(tmp_path: Path) -> None:
+    """A Windows line-ending conversion must not change generated SVG bytes."""
+    if shutil.which("node") is None:
+        pytest.skip("node is unavailable, cannot regenerate")
+    files = [
+        GENERATOR, TOKENS, REPO / "pyproject.toml", *GENERATED_ASSETS,
+        REPO / "brand/social-preview.json", REPO / "assets/social-preview.png",
+        REPO / "brand/brand-kit.png", PUBLIC / "og-sheet.png",
+    ]
+    for source in files:
+        target = tmp_path / source.relative_to(REPO)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+    # Use a non-raster-bound logo so the SVG comparison itself is tested.
+    logo = tmp_path / LOGO.relative_to(REPO)
+    original = logo.read_bytes()
+    assert b"\r" not in original
+    logo.write_bytes(original.replace(b"\n", b"\r\n"))
+    command = ["node", str(tmp_path / GENERATOR.relative_to(REPO))]
+    stale = subprocess.run(
+        [*command, "--check"], capture_output=True, text=True, timeout=120,
+    )
+    assert stale.returncode != 0
+    assert "assets/logo.svg STALE" in stale.stderr
+    subprocess.run(command, check=True, capture_output=True, timeout=120)
+    assert logo.read_bytes() == original
+    subprocess.run([*command, "--check"], check=True, capture_output=True, timeout=120)
+
+
 # --------------------------------------------------------------------------
 # the mark is the mark
 # --------------------------------------------------------------------------

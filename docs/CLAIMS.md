@@ -22,8 +22,9 @@ These checks record the reviewed implementation lanes and the integrated source 
 | Partial output and removal | An incomplete refresh preserves prior verified active output and records actual result paths and counts. Explicit same-scope 404/410 can confirm removal; incomplete discovery cannot. |
 | Public network controls | Same-site and robots checks, guarded redirects and no ambient credentials. DNS and browser checks are defense-in-depth, not a complete network sandbox. Eligible transient requests retry within limits. Manual retry repeats the whole source. |
 | Capture workbench and reader | GUI lane: 76 targeted Python tests, 38 frontend tests, typecheck, lint with zero errors, production build. Actual integrated browser and packaged acceptance remain pending. |
-| Integrated source regression | 1,180 Python tests passed, 6 skipped, 78.14% coverage (70% required). Desktop typecheck and production build passed. Website typecheck, lint, 80 tests and 14-page static build passed. |
+| Integrated source regression | 1,181 Python tests passed, 6 skipped, 78.15% coverage (70% required). Desktop typecheck and production build passed. Website typecheck, lint, 80 tests and 14-page static build passed. |
 | Local wheel | Built and installed 11.9.0 in an isolated environment. Package bytes match the tracked 48 desktop web files. A real two-page loopback HTTP capture produced the report and consolidated Markdown. Windows browser and native package qualification remain pending. |
+| Cross-platform asset integrity | A Windows-style Git checkout preserves generated brand SVG bytes as LF. The regression verifies that CRLF drift is detected and repaired. Native Windows CI and browser acceptance remain separate. |
 | Current product screenshots | Unavailable until a real capture from the final package is verified. |
 
 The final integrated source, installed package, browser and media results are separate release gates. Older benchmark values are historical.

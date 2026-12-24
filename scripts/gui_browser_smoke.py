@@ -94,7 +94,24 @@ def fixture(kind):
         thread.join(3)
 
 
-def smoke(args, temp):
+# Keep the actual OS profile paths required by the browser sandbox. Do not
+# pass CI tokens, proxy credentials, or arbitrary inherited variables to Edge.
+_BROWSER_OS_KEYS = {
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT",
+    "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN",
+    "APPDATA", "LOCALAPPDATA", "ALLUSERSPROFILE", "PROGRAMDATA",
+    "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "TEMP", "TMP",
+    "TMPDIR", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "XDG_RUNTIME_DIR",
+    "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "NUMBER_OF_PROCESSORS",
+}
+
+
+def browser_environment():
+    return {key: value for key, value in os.environ.items()
+            if key.upper() in _BROWSER_OS_KEYS}
+
+
+def smoke(args, temp, context):
     # Configure synthetic home before importing product settings/storage modules.
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         os.environ.pop(key, None)
@@ -106,7 +123,7 @@ def smoke(args, temp):
     from docharvest.gui.bridge import ApiBridge
     from docharvest.gui.server import GuiServer
     from docharvest.storage import StorageManager
-    from playwright.sync_api import sync_playwright, expect
+    from playwright.sync_api import expect
 
     web = get_web_dir()
     assert (web/"index.html").is_file(), "Build the integrated frontend first."
@@ -122,11 +139,6 @@ def smoke(args, temp):
         stack.callback(gui.stop)
         stack.callback(slow.release.set)
         app = f"http://127.0.0.1:{gui.server_port}/"
-        pw = stack.enter_context(sync_playwright())
-        browser = pw.chromium.launch(channel=args.channel, chromium_sandbox=True) if args.channel else pw.chromium.launch(chromium_sandbox=True)
-        stack.callback(browser.close)
-        context = browser.new_context(viewport={"width": 1366, "height": 900}, reduced_motion="reduce", service_workers="block")
-        stack.callback(context.close)
         allowed = {gui.server_port, slow.server_port, good.server_port, partial.server_port, empty.server_port}
         external = []
         def guard(route):
@@ -146,6 +158,7 @@ def smoke(args, temp):
             socket.close(code=1008, reason="Fixture uses SSE; WebSockets are blocked")
         context.route_web_socket("**/*", reject_websocket)
         page = context.new_page()
+        stack.callback(page.close)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(app)
@@ -281,10 +294,34 @@ def main():
         args.screenshots.mkdir(parents=True, exist_ok=True)
         if not args.screenshots.is_dir() or any(args.screenshots.iterdir()):
             parser.error("--screenshots requires a new or empty directory")
-    with TemporaryDirectory(prefix="docharvest-gui-smoke-") as folder:
+    from playwright.sync_api import sync_playwright
+
+    # Start the browser driver and browser before overriding application data
+    # paths. In hosted Windows, Edge needs the runner's real OS profile paths
+    # to initialize its sandbox; using product fixture paths can prevent launch.
+    browser_env = browser_environment()
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    with TemporaryDirectory(prefix="docharvest-gui-smoke-", dir=runner_temp) as folder:
         original = Path.cwd()
+        root = Path(folder)
+        product_home = root / "product-home"
+        product_home.mkdir()
         try:
-            smoke(args, Path(folder))
+            with ExitStack() as browser_stack:
+                pw = browser_stack.enter_context(sync_playwright())
+                context = pw.chromium.launch_persistent_context(
+                    user_data_dir=str(root / "browser-profile"),
+                    channel=args.channel,
+                    headless=True,
+                    chromium_sandbox=True,
+                    env=browser_env,
+                    args=["--no-proxy-server"],
+                    viewport={"width": 1366, "height": 900},
+                    reduced_motion="reduce",
+                    service_workers="block",
+                )
+                browser_stack.callback(context.close)
+                smoke(args, product_home, context)
         finally:
             os.chdir(original)
 

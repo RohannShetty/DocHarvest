@@ -149,7 +149,7 @@ const outputs=[
 let stale=0;
 for(const [rel,content] of outputs){
  const path=join(root,rel);let current="";
- try{current=readFileSync(path,"utf8").replace(/\r\n/g,"\n");}catch{}
+ try{current=readFileSync(path,"utf8");}catch{}
  if(current===content){console.log("build-brand-kit: "+rel+" current");continue;}
  if(process.argv.includes("--check")){console.error("build-brand-kit: "+rel+" STALE");stale++;continue;}
  mkdirSync(dirname(path),{recursive:true});writeFileSync(path,content);console.log("build-brand-kit: wrote "+rel);

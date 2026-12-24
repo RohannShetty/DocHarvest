@@ -1,1 +1,13 @@
 graphify-out/graph.json merge=graphify
+
+# Generated brand SVGs and their digest manifest must retain canonical LF bytes.
+assets/logo.svg text eol=lf
+assets/logo-icon.svg text eol=lf
+assets/social-preview.svg text eol=lf
+brand/brand-kit.svg text eol=lf
+docs/app/icon.svg text eol=lf
+docs/public/assets/logo.svg text eol=lf
+docs/public/assets/logo-icon.svg text eol=lf
+docs/public/assets/social-preview.svg text eol=lf
+frontend/src/assets/brand-mark.svg text eol=lf
+brand/social-preview.json text eol=lf

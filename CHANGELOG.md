@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read MkDocs Material landing pages with multiple content sections.
 - Keep capture state when navigating between views. Scope cancellation and retry to the selected job.
 - Reject missing or escaped Library reader paths.
+- Preserve canonical brand asset bytes in Windows checkouts, and detect and repair line-ending drift.
+- Isolate browser test profiles from the synthetic application home.
 
 Verification and publication remain separate. See [the claims ledger](docs/CLAIMS.md) for evidence and limits.
 
