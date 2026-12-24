@@ -20,7 +20,10 @@ export interface CaptureProgressPayload {
   failed?: number
   discovered?: number
   total?: number
-  percent?: number
+  percent?: number | null
+  job_id?: string
+  sequence?: number
+  observed_at?: number
   elapsed?: number
 }
 
@@ -29,10 +32,20 @@ export interface CaptureRunSummary {
   provider?: string
   pages_captured?: number
   skipped?: number
+  outcome?: CaptureJobState
+  partial?: boolean
+  pages_failed?: number
+  discovered?: number
+  pages_revalidated?: number
+  pages_retained?: number
+  failed_urls?: Array<[string, string]>
+  removed_urls?: string[]
   warnings?: string[]
   local_path?: string | null
   library_path?: string | null
   book_file?: string | null
+  report_path?: string | null
+  partial_path?: string | null
   manifest_file?: string | null
   version_id?: string | null
   duration_s?: number
@@ -60,6 +73,7 @@ export interface CaptureOptionsPayload {
   site_versions?: string[] | null
   snapshot?: boolean
   render?: boolean
+  full_refresh?: boolean
 }
 
 export interface DetectResponse {
@@ -76,6 +90,37 @@ export interface StartCaptureResponse {
   success: boolean
   error?: string
   message?: string
+  job_id?: string
+}
+
+export type CaptureJobState = "running" | "cancelling" | "completed" | "partial" | "failed" | "cancelled"
+
+export interface CaptureJobSnapshot {
+  id: string
+  mode: "single" | "batch"
+  state: CaptureJobState
+  revision: number
+  started_at?: number
+  urls: string[]
+  index: number
+  current_url: string | null
+  progress: Partial<CaptureProgressPayload>
+  results: CaptureRunSummary[]
+  options: CaptureOptionsPayload
+  duration_s?: number
+  pages_captured?: number
+  completed?: number
+  partial?: number
+  failed?: number
+}
+
+export interface CaptureStatusResponse {
+  success: boolean
+  worker_alive: boolean
+  job: CaptureJobSnapshot | null
+  logs: CaptureProgressPayload[]
+  history?: CaptureJobSnapshot[]
+  error?: string
 }
 
 export interface CancelCaptureResponse {
@@ -131,6 +176,8 @@ export interface LibraryItem {
 
 export interface LibraryPageEntry {
   title: string
+  source_url?: string
+  content_hash?: string
   relpath: string
   path: string
   size: number
@@ -143,6 +190,7 @@ export interface LibraryDocResponse {
   content?: string
   folder?: string
   path?: string
+  book_name?: string
   pages?: LibraryPageEntry[]
   error?: string
 }
@@ -303,8 +351,12 @@ export interface ConfigResponse {
 export interface PyWebViewApi {
   detect: (url: string) => Promise<DetectResponse>
   start_capture: (url: string, options: CaptureOptionsPayload) => Promise<StartCaptureResponse>
-  cancel_capture: () => Promise<CancelCaptureResponse>
-  reset_capture: () => Promise<ResetCaptureResponse>
+  retry_capture: (jobId: string, sourceIndex: number) => Promise<StartCaptureResponse>
+  start_batch: (urls: string[], options: CaptureOptionsPayload) => Promise<StartCaptureResponse>
+  get_capture_status: (jobId?: string | null, afterSequence?: number, includeHistory?: boolean) => Promise<CaptureStatusResponse>
+  cancel_capture: (jobId?: string) => Promise<CancelCaptureResponse>
+  reset_capture: (jobId?: string) => Promise<ResetCaptureResponse>
+  clear_inactive_locks: () => Promise<ResetCaptureResponse>
   list_library: () => Promise<LibraryItem[]>
   get_library_doc: (domain: string) => Promise<LibraryDocResponse>
   delete_domain: (domain: string) => Promise<DeleteDomainResponse>
@@ -384,23 +436,39 @@ if (typeof window !== "undefined" && !window.pywebview) {
 export const pyApi = {
   detect: async (url: string): Promise<DetectResponse> => {
     if (window.pywebview?.api?.detect) return await window.pywebview.api.detect(url)
-    return { success: true, detected: true, provider: 'generic', site_versions: [] }
+    return { success: false, error: 'Local DocHarvest bridge unavailable' }
   },
   startCapture: async (url: string, options: CaptureOptionsPayload): Promise<StartCaptureResponse> => {
     if (window.pywebview?.api?.start_capture) return await window.pywebview.api.start_capture(url, options)
-    return { success: true, message: 'Simulated capture start' }
+    return { success: false, error: 'Local DocHarvest bridge unavailable' }
   },
-  cancelCapture: async (): Promise<CancelCaptureResponse> => {
-    if (window.pywebview?.api?.cancel_capture) return await window.pywebview.api.cancel_capture()
-    return { success: true }
+  startBatch: async (urls: string[], options: CaptureOptionsPayload): Promise<StartCaptureResponse> => {
+    if (window.pywebview?.api?.start_batch) return await window.pywebview.api.start_batch(urls, options)
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
-  resetCapture: async (): Promise<ResetCaptureResponse> => {
-    if (window.pywebview?.api?.reset_capture) return await window.pywebview.api.reset_capture()
-    return { success: true, cleared_locks: 0 }
+  retryCapture: async (jobId: string, sourceIndex: number): Promise<StartCaptureResponse> => {
+    if (window.pywebview?.api?.retry_capture) return await window.pywebview.api.retry_capture(jobId, sourceIndex)
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
+  },
+  getCaptureStatus: async (jobId?: string | null, afterSequence = 0, includeHistory = false): Promise<CaptureStatusResponse> => {
+    if (window.pywebview?.api?.get_capture_status) return await window.pywebview.api.get_capture_status(jobId ?? null, afterSequence, includeHistory)
+    return { success: false, worker_alive: false, job: null, logs: [], error: "Local DocHarvest bridge unavailable" }
+  },
+  cancelCapture: async (jobId?: string): Promise<CancelCaptureResponse> => {
+    if (window.pywebview?.api?.cancel_capture) return await window.pywebview.api.cancel_capture(jobId)
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
+  },
+  resetCapture: async (jobId?: string): Promise<ResetCaptureResponse> => {
+    if (window.pywebview?.api?.reset_capture) return await window.pywebview.api.reset_capture(jobId)
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
+  },
+  clearInactiveLocks: async (): Promise<ResetCaptureResponse> => {
+    if (window.pywebview?.api?.clear_inactive_locks) return await window.pywebview.api.clear_inactive_locks()
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   getLockStatus: async (domain?: string): Promise<LockStatusResponse> => {
     if (window.pywebview?.api?.get_lock_status) return await window.pywebview.api.get_lock_status(domain)
-    return { success: true, active_locks: [], has_active_locks: false, domain_locked: false }
+    return { success: false, active_locks: [], error: 'Local DocHarvest bridge unavailable' }
   },
   listLibrary: async (): Promise<LibraryItem[]> => {
     if (window.pywebview?.api?.list_library) return await window.pywebview.api.list_library()
@@ -409,32 +477,28 @@ export const pyApi = {
   getLibraryDoc: async (domain: string): Promise<LibraryDocResponse> => {
     if (window.pywebview?.api?.get_library_doc) return await window.pywebview.api.get_library_doc(domain)
     return {
-      success: true,
-      domain,
-      title: `${domain} Documentation`,
-      content: `# ${domain} Documentation\n\nNo document content loaded.`,
-      pages: []
+      success: false, domain, error: "Local DocHarvest bridge unavailable", pages: []
     }
   },
   readFile: async (filePath: string): Promise<ReadFileResponse> => {
     if (window.pywebview?.api?.read_file) return await window.pywebview.api.read_file(filePath)
-    return { success: true, content: `# Page ${filePath}\n\nContent of ${filePath}`, filename: filePath }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   deleteDomain: async (domain: string): Promise<DeleteDomainResponse> => {
     if (window.pywebview?.api?.delete_domain) return await window.pywebview.api.delete_domain(domain)
-    return { success: true }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   renameDomain: async (oldDomain: string, newDomain: string): Promise<RenameDomainResponse> => {
     if (window.pywebview?.api?.rename_domain) return await window.pywebview.api.rename_domain(oldDomain, newDomain)
-    return { success: true, domain: newDomain }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   openFolder: async (path: string): Promise<OpenPathResponse> => {
     if (window.pywebview?.api?.open_folder) return await window.pywebview.api.open_folder(path)
-    return { success: true }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   openFile: async (path: string): Promise<OpenPathResponse> => {
     if (window.pywebview?.api?.open_file) return await window.pywebview.api.open_file(path)
-    return { success: true }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   searchDocs: async (query: string, domain?: string): Promise<SearchDocHit[]> => {
     if (window.pywebview?.api?.search_docs) return await window.pywebview.api.search_docs(query, domain)
@@ -446,11 +510,11 @@ export const pyApi = {
   },
   diffSnapshots: async (domain: string, v1: string, v2: string): Promise<DiffSnapshotsResponse> => {
     if (window.pywebview?.api?.diff_snapshots) return await window.pywebview.api.diff_snapshots(domain, v1, v2)
-    return { success: true, changes: [] }
+    return { success: false, error: "Local DocHarvest bridge unavailable", changes: [] }
   },
   getDocGraph: async (domain: string, query?: string): Promise<DocGraphResponse> => {
     if (window.pywebview?.api?.get_doc_graph) return await window.pywebview.api.get_doc_graph(domain, query)
-    return { success: true, domain, node_count: 0, edge_count: 0, nodes: [], edges: [], results: [] }
+    return { success: false, error: "Local DocHarvest bridge unavailable", domain, node_count: 0, edge_count: 0, nodes: [], edges: [], results: [] }
   },
   getDiagnostics: async (): Promise<DiagnosticsResponse> => {
     if (window.pywebview?.api?.get_diagnostics) return await window.pywebview.api.get_diagnostics()
@@ -461,9 +525,9 @@ export const pyApi = {
     return {
       name: 'DocHarvest',
       version: '11.8.0',
-      engine: 'DocHarvest Engine v11.8.0 (AST + FastMCP v2 + fpdf2)',
-      platform: 'win32',
-      library_dir: '~/.docharvest/docs'
+      engine: 'Unverified (local bridge unavailable)',
+      platform: 'Unknown',
+      library_dir: 'Unknown'
     }
   },
   isRenderAvailable: async (): Promise<RenderAvailableResponse> => {
@@ -472,13 +536,14 @@ export const pyApi = {
   },
   exportDoc: async (domain: string, format: string, customPath?: string): Promise<ExportDocResponse> => {
     if (window.pywebview?.api?.export_doc) return await window.pywebview.api.export_doc(domain, format, customPath)
-    return { success: true, path: `exports/${domain}-docs.${format}`, format }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   },
   getConfig: async (): Promise<ConfigResponse> => {
     if (window.pywebview?.api?.get_config) return await window.pywebview.api.get_config()
     return {
-      success: true,
-      values: { workers: 5, timeout: 20, max_pages: 0, snapshot: true, render: false, output_mode: "both" },
+      success: false,
+      error: "Local DocHarvest bridge unavailable",
+      values: {},
       defaults: {},
       presets: {},
       sources: [],
@@ -487,6 +552,6 @@ export const pyApi = {
   },
   saveConfig: async (values: Record<string, unknown>, scope: string = "global"): Promise<ConfigResponse> => {
     if (window.pywebview?.api?.save_config) return await window.pywebview.api.save_config(values, scope)
-    return { success: true, path: "(browser preview)", values }
+    return { success: false, error: "Local DocHarvest bridge unavailable" }
   }
 }

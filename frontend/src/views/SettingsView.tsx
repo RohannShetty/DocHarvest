@@ -187,7 +187,8 @@ export const SettingsView: React.FC = () => {
         return
       }
       applyConfig(res)
-      toast.success(`Saved to the ${scope} config`)
+      window.dispatchEvent(new Event("docharvest:configuration-saved"))
+      toast.success(`Saved to the ${scope} config; apply defaults in Capture Workbench to update your draft`)
     } catch (err: unknown) {
       const message = errorMessage(err)
       toast.error(message || "Could not save configuration")

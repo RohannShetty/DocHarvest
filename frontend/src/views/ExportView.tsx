@@ -33,7 +33,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
   const [lastExport, setLastExport] = useState<any>(null)
 
   // Sync the selected domain when the library loads asynchronously or the
-  // parent navigates in with an explicit domain (Capture Studio banner or the
+  // parent navigates in with an explicit domain (Capture Workbench banner or the
   // Library view's per-item export button).
   useEffect(() => {
     if (defaultDomain && library.some((item) => item.domain === defaultDomain)) {
@@ -53,8 +53,8 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
     setLastExport(null)
     try {
       const res = await pyApi.exportDoc(domain, format, customPath.trim() || undefined)
-      if (res.success) {
-        setLastExport(res)
+      if (res.success && res.path) {
+        setLastExport({...res, sourceDomain: domain, requestedFormat: format})
         toast.success(`Successfully generated ${format.toUpperCase()} export for ${domain}`)
       } else {
         toast.error(`Export failed: ${res.error}`)
@@ -94,11 +94,11 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
   ]
 
   return (
-    <div className="flex-1 overflow-y-auto p-8 max-w-5xl mx-auto w-full space-y-6 animate-in fade-in-50 duration-300">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-7 max-w-5xl mx-auto w-full space-y-6 animate-in fade-in-50 duration-300">
       {/* Header */}
       <div>
         <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <FileUp className="h-6 w-6 text-primary" />
             <span>Export Studio</span>
           </h1>
@@ -125,11 +125,13 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
         <CardContent className="p-5 pt-0">
           {library.length === 0 ? (
             <div className="text-xs text-muted-foreground italic py-3 bg-muted/20 p-3 rounded-lg border border-dashed border-border/80 text-center">
-              No documentation libraries found. Capture a documentation site first in the Capture Studio.
+              No documentation libraries found. Capture a documentation site first in the Capture Workbench.
             </div>
           ) : (
             <select
               value={domain}
+              aria-label="Export document"
+              disabled={exporting}
               onChange={(e) => setDomain(e.target.value)}
               className="w-full bg-background border border-border text-foreground rounded-lg p-2.5 text-xs focus:ring-2 focus:ring-primary/40 outline-none font-mono"
             >
@@ -156,8 +158,11 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
             const Icon = f.icon
             const isSelected = format === f.id
             return (
-              <div
+              <button
+                type="button"
                 key={f.id}
+                disabled={exporting}
+                aria-pressed={isSelected}
                 onClick={() => setFormat(f.id)}
                 className={`cursor-pointer rounded-xl border p-4.5 transition-all flex flex-col justify-between gap-3 interactive-scale ${
                   isSelected
@@ -177,7 +182,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
                   <h4 className="font-semibold text-xs text-foreground mb-1.5">{f.title}</h4>
                   <p className="text-xs text-muted-foreground leading-relaxed">{f.desc}</p>
                 </div>
-              </div>
+              </button>
             )
           })}
         </CardContent>
@@ -192,6 +197,8 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
               <span>Output Directory Configuration</span>
             </div>
             <button
+              disabled={exporting}
+              aria-expanded={showCustomPath}
               onClick={() => setShowCustomPath(!showCustomPath)}
               className="text-xs font-mono text-primary hover:underline"
             >
@@ -203,6 +210,8 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
             <div className="pt-2 animate-in fade-in duration-150">
               <Input
                 placeholder="e.g. C:/Users/Docs/RAG_Datasets or ./custom_exports"
+                aria-label="Custom export destination"
+                disabled={exporting}
                 value={customPath}
                 onChange={(e) => setCustomPath(e.target.value)}
                 className="h-8 text-xs font-mono bg-background"
@@ -242,7 +251,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
                 <CheckCircle2 className="h-6 w-6" />
               </div>
               <div className="overflow-hidden">
-                <h4 className="text-xs font-semibold text-foreground">Export Generated Successfully</h4>
+                <h4 className="text-xs font-semibold text-foreground">Export saved · {lastExport.sourceDomain} · {lastExport.requestedFormat?.toUpperCase()}</h4>
                 <p className="text-xs text-muted-foreground font-mono truncate max-w-lg mt-0.5" title={lastExport.path}>
                   {lastExport.path}
                 </p>
@@ -253,10 +262,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    pyApi.openFile(lastExport.path)
-                    toast.info("Opening document...")
-                  }}
+                  onClick={async () => { try { const res = await pyApi.openFile(lastExport.path); if (!res.success) throw new Error(res.error || "File unavailable") } catch (err) { toast.error(err instanceof Error ? err.message : "Could not open file") } }}
                   className="text-xs h-8 px-3 border-border bg-background/80 interactive-scale"
                 >
                   <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
@@ -265,10 +271,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ library, selectedDomain:
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    pyApi.openFolder(lastExport.path)
-                    toast.info("Opening documentation folder...")
-                  }}
+                  onClick={async () => { try { const res = await pyApi.openFolder(lastExport.path); if (!res.success) throw new Error(res.error || "Folder unavailable") } catch (err) { toast.error(err instanceof Error ? err.message : "Could not open folder") } }}
                   className="text-xs h-8 px-3 border-border bg-background/80 interactive-scale"
                 >
                   <FolderOpen className="h-3.5 w-3.5 mr-1.5" />

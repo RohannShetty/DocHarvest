@@ -1,195 +1,126 @@
 import { useState, useEffect, useCallback, useRef } from "react"
-import { pyApi, CaptureOptionsPayload, LockStatusResponse } from "@/lib/bridge"
+import { pyApi, type CaptureOptionsPayload, type DetectResponse, type ConfigResponse } from "@/lib/bridge"
+import { normalizeCaptureUrl } from "@/lib/captureJob"
 import { toggleVersionSelection } from "@/lib/flow"
 
-export type LockStatus = LockStatusResponse
+type Output = "library" | "local" | "both"
+
+function listValue(value: unknown): string {
+  return Array.isArray(value) ? value.map(String).join(", ") : typeof value === "string" ? value : ""
+}
 
 export function useCaptureConfig() {
-  const [url, setUrl] = useState<string>("")
-  const [detecting, setDetecting] = useState<boolean>(false)
-  const [detectedProvider, setDetectedProvider] = useState<string | null>(null)
-  const [detectedVersions, setDetectedVersions] = useState<string[]>([])
+  const [url, updateUrl] = useState("")
+  const [detecting, setDetecting] = useState(false)
+  const [preflight, setPreflight] = useState<DetectResponse | null>(null)
   const [selectedVersions, setSelectedVersions] = useState<string[]>([])
-
-  // Options
+  const [workers, setWorkers] = useState(8)
   const [maxPages, setMaxPages] = useState<number | string>("")
-  const [workers, setWorkers] = useState<number>(8)
-  const [pathScope, setPathScope] = useState<string>("")
-  const [excludePaths, setExcludePaths] = useState<string>("")
-  const [outputMode, setOutputMode] = useState<"library" | "local" | "both">("library")
-  const [renderSpa, setRenderSpa] = useState<boolean>(false)
+  const [timeout, setTimeoutValue] = useState(20)
+  const [pathScope, setPathScope] = useState("")
+  const [excludePaths, setExcludePaths] = useState("")
+  const [outputMode, setOutputMode] = useState<Output>("library")
+  const [renderSpa, setRenderSpa] = useState(false)
+  const [snapshot, setSnapshot] = useState(true)
+  const [fullRefresh, setFullRefresh] = useState(false)
+  const [renderAvailable, setRenderAvailable] = useState<boolean | null>(null)
+  const [configInfo, setConfigInfo] = useState<ConfigResponse | null>(null)
+  const [defaultsChanged, setDefaultsChanged] = useState(false)
+  const [configError, setConfigError] = useState<string | null>(null)
+  const seq = useRef(0)
+  const defaultSeq = useRef(0)
 
-  // Locks
-  const [lockStatus, setLockStatus] = useState<LockStatus | null>(null)
-  const urlRef = useRef<string>(url)
-  useEffect(() => {
-    urlRef.current = url
-  }, [url])
-  const lockSeqRef = useRef<number>(0)
-  const detectSeqRef = useRef<number>(0)
-
-  // Initialize from the shared backend capture defaults (utils/config
-  // CAPTURE_DEFAULTS) so the GUI, CLI, and TUI start from identical values.
-  // The GUI keeps its library-safe output_mode unless a real config file
-  // explicitly sets one.
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const res = await pyApi.getConfig()
-        if (cancelled || !res?.success) return
-        const values = res.values || {}
-        if (typeof values.workers === "number" && values.workers > 0) {
-          setWorkers(values.workers)
-        }
-        if (typeof values.max_pages === "number" && values.max_pages > 0) {
-          setMaxPages(values.max_pages)
-        }
-        if (Array.isArray(values.path_scope) && values.path_scope.length > 0) {
-          setPathScope(
-            values.path_scope.map((s) => String(s).trim()).filter(Boolean).join(", ")
-          )
-        } else if (typeof values.path_scope === "string" && values.path_scope.trim()) {
-          setPathScope(values.path_scope.trim())
-        }
-        if (Array.isArray(values.exclude_paths) && values.exclude_paths.length > 0) {
-          setExcludePaths(
-            values.exclude_paths.map((s) => String(s).trim()).filter(Boolean).join(", ")
-          )
-        } else if (typeof values.exclude_paths === "string" && values.exclude_paths.trim()) {
-          setExcludePaths(values.exclude_paths.trim())
-        }
-        if (typeof values.render === "boolean") {
-          setRenderSpa(values.render)
-        }
-        const hasSources = Array.isArray(res.sources) && res.sources.length > 0
-        if (
-          hasSources &&
-          (values.output_mode === "library" ||
-            values.output_mode === "local" ||
-            values.output_mode === "both")
-        ) {
-          setOutputMode(values.output_mode)
-        }
-      } catch {
-        // Config is best-effort; the GUI's built-in defaults stay usable.
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
+  const setUrl = useCallback((value: string) => {
+    ++seq.current
+    setPreflight(null)
+    setDetecting(false)
+    setSelectedVersions([])
+    updateUrl(value)
   }, [])
 
-  const refreshLockStatus = useCallback(async (targetDomain?: string) => {
-    const seq = ++lockSeqRef.current
+  function applyValues(response: ConfigResponse) {
+    const v = response.values || {}
+    setWorkers(typeof v.workers === "number" && v.workers > 0 ? v.workers : 8)
+    setMaxPages(typeof v.max_pages === "number" && v.max_pages > 0 ? v.max_pages : "")
+    setTimeoutValue(typeof v.timeout === "number" && v.timeout > 0 ? v.timeout : 20)
+    setPathScope(listValue(v.path_scope))
+    setExcludePaths(listValue(v.exclude_paths))
+    setRenderSpa(v.render === true)
+    setSnapshot(v.snapshot !== false)
+    setFullRefresh(v.full_refresh === true)
+    const hasSources = Array.isArray(response.sources) && response.sources.length > 0
+    setOutputMode(hasSources && (v.output_mode === "both" || v.output_mode === "local" || v.output_mode === "library") ? v.output_mode : "library")
+  }
+
+  const reloadDefaults = useCallback(async () => {
+    const id = ++defaultSeq.current
     try {
-      const target = targetDomain ?? urlRef.current
-      const res = await pyApi.getLockStatus(target || undefined)
-      if (seq === lockSeqRef.current && res && res.success) {
-        setLockStatus(res)
-      }
-    } catch {
-      // Ignore background lock status fetch errors
+      const response = await pyApi.getConfig()
+      if (id !== defaultSeq.current) return
+      if (!response.success) throw new Error(response.error || "Could not load saved settings")
+      setConfigInfo(response)
+      applyValues(response)
+      setDefaultsChanged(false)
+      setConfigError(null)
+    } catch (error) {
+      if (id === defaultSeq.current) setConfigError(error instanceof Error ? error.message : "Could not load saved settings")
     }
   }, [])
 
   useEffect(() => {
-    void refreshLockStatus()
-  }, [refreshLockStatus])
-
-  // Debounced URL detection, lock refresh, and sequence guard against stale replies.
-  useEffect(() => {
+    void reloadDefaults()
     let cancelled = false
-    const trimmed = url.trim()
-    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-      detectSeqRef.current += 1
-      setDetecting(false)
-      setDetectedProvider(null)
-      setDetectedVersions([])
-      setSelectedVersions([])
-      const lockTimer = setTimeout(() => {
-        if (!cancelled) {
-          void refreshLockStatus("")
-        }
-      }, 350)
-      return () => {
-        cancelled = true
-        clearTimeout(lockTimer)
-      }
-    }
-
-    const timer = setTimeout(async () => {
-      void refreshLockStatus(trimmed)
-      const seq = ++detectSeqRef.current
-      setDetecting(true)
-      try {
-        const res = await pyApi.detect(trimmed)
-        if (cancelled || seq !== detectSeqRef.current) return
-        if (res.success || res.detected) {
-          setDetectedProvider(res.provider || "generic")
-          const versions = Array.isArray(res.site_versions) ? res.site_versions : []
-          setDetectedVersions(versions)
-          setSelectedVersions(versions)
-        } else {
-          setDetectedProvider(null)
-          setDetectedVersions([])
-          setSelectedVersions([])
-        }
-      } catch {
-        if (cancelled || seq !== detectSeqRef.current) return
-        setDetectedProvider(null)
-      } finally {
-        if (!cancelled && seq === detectSeqRef.current) {
-          setDetecting(false)
-        }
-      }
-    }, 350)
-
+    void pyApi.isRenderAvailable().then(res => {
+      if (!cancelled) setRenderAvailable(res.available === true)
+    }).catch(() => { if (!cancelled) setRenderAvailable(false) })
+    const saved = () => setDefaultsChanged(true)
+    window.addEventListener("docharvest:configuration-saved", saved)
     return () => {
+      ++defaultSeq.current
+      ++seq.current
       cancelled = true
-      clearTimeout(timer)
+      window.removeEventListener("docharvest:configuration-saved", saved)
     }
-  }, [url, refreshLockStatus])
+  }, [reloadDefaults])
 
-  const handleToggleVersion = useCallback((version: string) => {
-    setSelectedVersions((prev) => toggleVersionSelection(prev, version))
+  const checkSource = useCallback(async () => {
+    const target = normalizeCaptureUrl(url)
+    if (!target.url) return
+    const id = ++seq.current
+    setDetecting(true)
+    setPreflight(null)
+    setSelectedVersions([])
+    try {
+      const response = await pyApi.detect(target.url)
+      if (id !== seq.current) return
+      setPreflight(response)
+      if (response.success) setSelectedVersions(response.site_versions || [])
+    } catch (error) {
+      if (id === seq.current) setPreflight({ success: false, error: error instanceof Error ? error.message : "Source check failed" })
+    } finally {
+      if (id === seq.current) setDetecting(false)
+    }
+  }, [url])
+
+  const toggleVersion = useCallback((version: string) => {
+    setSelectedVersions(prev => toggleVersionSelection(prev, version))
   }, [])
 
-  const getApiOptions = useCallback((): CaptureOptionsPayload => {
-    const parsedMax = maxPages !== "" ? parseInt(String(maxPages), 10) : NaN
-    return {
-      max_pages: Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : null,
-      workers: workers || 8,
-      path_scope: pathScope.trim() || null,
-      exclude_paths: excludePaths.trim() || null,
-      output_mode: outputMode || "library",
-      site_versions: selectedVersions.length > 0 ? selectedVersions : null,
-      render: renderSpa,
-    }
-  }, [maxPages, workers, pathScope, excludePaths, outputMode, selectedVersions, renderSpa])
-
+  const getApiOptions = (): CaptureOptionsPayload => ({
+    max_pages: maxPages === "" ? null : Number(maxPages),
+    workers, timeout,
+    path_scope: pathScope.trim() || null,
+    exclude_paths: excludePaths.trim() || null,
+    output_mode: outputMode,
+    site_versions: selectedVersions.length ? selectedVersions : null,
+    render: renderSpa,
+    snapshot, full_refresh: fullRefresh,
+  })
   return {
-    url,
-    setUrl,
-    detecting,
-    detectedProvider,
-    detectedVersions,
-    selectedVersions,
-    toggleVersion: handleToggleVersion,
-    maxPages,
-    setMaxPages,
-    workers,
-    setWorkers,
-    pathScope,
-    setPathScope,
-    excludePaths,
-    setExcludePaths,
-    outputMode,
-    setOutputMode,
-    renderSpa,
-    setRenderSpa,
-    lockStatus,
-    refreshLockStatus,
-    getApiOptions,
+    url, setUrl, normalized: normalizeCaptureUrl(url), detecting, preflight, checkSource,
+    selectedVersions, toggleVersion, workers, setWorkers, maxPages, setMaxPages,
+    timeout, setTimeout: setTimeoutValue, pathScope, setPathScope, excludePaths, setExcludePaths,
+    outputMode, setOutputMode, renderSpa, setRenderSpa, renderAvailable, snapshot, setSnapshot,
+    fullRefresh, setFullRefresh, configInfo, defaultsChanged, reloadDefaults, configError, getApiOptions,
   }
 }
