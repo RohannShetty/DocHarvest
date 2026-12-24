@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import React from 'react';
 import {
   CAPTURE_COMMAND,
@@ -6,8 +5,6 @@ import {
   FRONTMATTER,
   OUTPUT_TREE,
 } from '../data/capture-evidence';
-
-const ASSET_BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 export function ProductWalkthrough() {
   return (
@@ -17,23 +14,13 @@ export function ProductWalkthrough() {
           <p className="sheet-label text-match">03 — In the app</p>
           <h2 className="sheet-head mt-4 text-ink">The capture, shown as it ran.</h2>
           <p className="sheet-body mt-4">
-            Example capture recorded on 2026-11-13 alongside views of Capture Studio
-            and the Document Library. Both the transcript and the emitted files are reproducible
-            from the command shown.
+            Historical capture recorded on 2026-11-13. The transcript and file examples below are recorded evidence, not a live capture or a screenshot of the current application.
           </p>
         </div>
 
         <div className="mt-12 grid gap-10 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
           <figure>
             <div className="overflow-hidden border border-rule-strong bg-bond">
-              <Image
-                src={`${ASSET_BASE}/assets/capture_studio.png`}
-                alt="DocHarvest Capture Studio showing provider detection, progress bar, and live crawl logs"
-                width={1024}
-                height={576}
-                className="h-auto w-full border-b border-rule"
-                unoptimized
-              />
               <div className="border-b border-rule px-4 py-3 font-mono text-xs text-ink-2">
                 <span className="text-ink-3">$ </span>
                 {CAPTURE_COMMAND}
@@ -43,8 +30,7 @@ export function ProductWalkthrough() {
               </pre>
             </div>
             <figcaption className="sheet-label mt-3 text-ink-3">
-              Capture Studio and a ten-page local capture transcript: provider detection, pages
-              written, and the files reported.
+              Historical ten-page local capture transcript: provider detection, pages written and files reported.
             </figcaption>
           </figure>
 
@@ -55,8 +41,7 @@ export function ProductWalkthrough() {
                 The tool tells you what it found.
               </h3>
               <p className="sheet-body mt-4 text-ink-2">
-                Provider detection, page counts, skipped URLs and warnings stay visible while
-                the capture runs — nothing is inferred after the fact.
+                Inspect provider detection, page counts, skipped URLs and warnings when the capture reports them.
               </p>
             </div>
             <ul className="mt-8 divide-y divide-rule border-y border-rule">
@@ -93,14 +78,6 @@ export function ProductWalkthrough() {
           </div>
           <figure className="order-1 lg:order-2">
             <div className="overflow-hidden border border-rule-strong bg-bond">
-              <Image
-                src={`${ASSET_BASE}/assets/document_library.png`}
-                alt="DocHarvest Document Library showing captured domains, providers, pages, and export actions"
-                width={1024}
-                height={576}
-                className="h-auto w-full border-b border-rule"
-                unoptimized
-              />
               <div className="border-b border-rule px-4 py-3 font-mono text-xs text-ink-2">
                 output tree, 20-page capture
               </div>

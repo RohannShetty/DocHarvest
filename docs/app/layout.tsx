@@ -75,12 +75,12 @@ const jsonLd = {
   ],
 };
 
-/** DOC HARVEST FIELD GUIDE — align browser chrome to the light and dark sheet surfaces. */
+/** DOCHARVEST FIELDNOTES — align browser chrome to the light and dark sheet surfaces. */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   colorScheme: "light",
-  themeColor: "#F7F2E7",
+  themeColor: "#F6F5EF",
 };
 
 export const metadata: Metadata = {
@@ -143,7 +143,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${archivo.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${archivo.variable} ${geistMono.variable} h-full antialiased light`}
       suppressHydrationWarning
     >
       <head>
@@ -157,11 +157,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               try {
                 var saved = localStorage.getItem('theme');
                 if (saved === 'dark') {
-                  document.documentElement.classList.add('dark');
+                  document.documentElement.classList.replace('light', 'dark');
                   var scheme = document.querySelector('meta[name="color-scheme"]');
                   if (scheme) scheme.setAttribute('content', 'dark');
                   var color = document.querySelector('meta[name="theme-color"]');
-                  if (color) color.setAttribute('content', '#101A2B');
+                  if (color) color.setAttribute('content', '#0D1C19');
                 }
               } catch (e) {}
             `,

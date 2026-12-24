@@ -136,12 +136,33 @@ def test_token_source_is_well_formed() -> None:
     tokens = load_tokens()
     dark, light = tokens["primitives"]["dark"], tokens["primitives"]["light"]
     assert set(dark) == set(light), "dark and light must define the same primitives"
-    assert tokens["radius"] == "0px", "the brand is square-cornered: radius must be 0px"
+    assert tokens["radius"] == "8px", "Fieldnotes cards use 8px radius"
     for mode, primitives in (("dark", dark), ("light", light)):
         for name, value in primitives.items():
             assert re.fullmatch(r"#[0-9A-Fa-f]{6}|rgba?\([^)]+\)", value), (
                 f"{mode}.{name} = {value!r} is neither a hex nor an rgba() colour"
             )
+
+
+def luminance(value: str) -> float:
+    channels = [c / 255 for c in hex_to_rgb(value)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+@pytest.mark.parametrize("mode", ["dark", "light"])
+def test_fieldnotes_reading_and_action_contrast(mode: str) -> None:
+    tokens = load_tokens()
+    pairs = [
+        ("foreground", "background"), ("card-foreground", "card"),
+        ("muted-foreground", "muted"), ("primary-foreground", "primary"),
+        ("destructive-foreground", "destructive"), ("success-foreground", "success"),
+        ("warning-foreground", "warning"),
+    ]
+    for foreground, background in pairs:
+        values = sorted([luminance(resolve(foreground, mode, tokens)), luminance(resolve(background, mode, tokens))])
+        ratio = (values[1] + 0.05) / (values[0] + 0.05)
+        assert ratio >= 4.5, f"{mode} {foreground}/{background} contrast {ratio:.2f}"
 
 
 def test_every_semantic_variable_resolves_per_mode() -> None:

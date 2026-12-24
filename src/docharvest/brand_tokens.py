@@ -7,7 +7,7 @@ tests/test_brand_tokens.py fails if this file and the source disagree.
 from __future__ import annotations
 
 #: Every corner in the brand is square.
-RADIUS: str = "0px"
+RADIUS: str = "8px"
 
 #: The two families the whole product is set in. A terminal or a native window
 #: without them installed falls through the stack to the platform UI font rather
@@ -35,38 +35,40 @@ FONTS: dict[str, tuple[str, ...]] = {
 #: second palette, not an inversion of the first.
 TOKENS: dict[str, dict[str, str]] = {
     "dark": {
-        "bond": "#09090B",
-        "bond-2": "#101013",
-        "bond-3": "#18181B",
-        "rule": "#27272A",
-        "rule-strong": "#3F3F46",
-        "rule-subtle": "#1F1F23",
-        "ink": "#F4F4F5",
-        "ink-2": "#A1A1AA",
-        "ink-3": "#8A8A93",
-        "match": "#F59E0B",
-        "match-deep": "#D97706",
-        "match-subtle": "rgba(245, 158, 11, 0.08)",
-        "alert": "#EF4444",
-        "ok": "#34D399",
-        "paper": "#FAFAFA",
+        "bond": "#0D1C19",
+        "bond-2": "#142722",
+        "bond-3": "#1B3029",
+        "rule": "#30463D",
+        "rule-strong": "#748D7D",
+        "rule-subtle": "#21382F",
+        "ink": "#F0F4ED",
+        "ink-2": "#A4B6AD",
+        "ink-3": "#93A79C",
+        "match": "#C3E86B",
+        "match-deep": "#ADD456",
+        "match-subtle": "rgba(195, 232, 107, 0.10)",
+        "alert": "#FFADAE",
+        "ok": "#80D8AB",
+        "warn": "#F4C77A",
+        "paper": "#142722",
     },
     "light": {
-        "bond": "#FBFBFA",
-        "bond-2": "#F4F4F5",
-        "bond-3": "#ECECEF",
-        "rule": "#E4E4E7",
-        "rule-strong": "#A1A1AA",
-        "rule-subtle": "#EDEDF0",
-        "ink": "#18181B",
-        "ink-2": "#52525B",
-        "ink-3": "#6B6B74",
-        "match": "#B45309",
-        "match-deep": "#92400E",
-        "match-subtle": "rgba(180, 83, 9, 0.06)",
-        "alert": "#B91C1C",
-        "ok": "#047857",
-        "paper": "#FAFAFA",
+        "bond": "#F6F5EF",
+        "bond-2": "#FFFDF8",
+        "bond-3": "#E9EDE3",
+        "rule": "#DCE3D9",
+        "rule-strong": "#75897A",
+        "rule-subtle": "#E7EAE1",
+        "ink": "#142A26",
+        "ink-2": "#566B63",
+        "ink-3": "#586D61",
+        "match": "#22694E",
+        "match-deep": "#15513C",
+        "match-subtle": "rgba(34, 105, 78, 0.08)",
+        "alert": "#A42830",
+        "ok": "#17674A",
+        "warn": "#8A4920",
+        "paper": "#FFFDF8",
     },
 }
 

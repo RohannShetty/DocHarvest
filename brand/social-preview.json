@@ -1,0 +1,27 @@
+{
+  "source": "docs/public/assets/social-preview.svg",
+  "artifact": "docs/public/assets/og-sheet.png",
+  "source_sha256": "65929ca16160c6f6691b38bc5c23ff8c7e53d519cb9a1a2dd4ce4cdceba6b696",
+  "artifact_sha256": "344143bb5d40b9e91497db757df089740e6e44156d243c157be41ae96d0b6d6f",
+  "width": 1280,
+  "height": 640,
+  "renderer": "sharp 0.35.5",
+  "mirrors": [
+    {
+      "source": "assets/social-preview.svg",
+      "artifact": "assets/social-preview.png",
+      "source_sha256": "65929ca16160c6f6691b38bc5c23ff8c7e53d519cb9a1a2dd4ce4cdceba6b696",
+      "artifact_sha256": "344143bb5d40b9e91497db757df089740e6e44156d243c157be41ae96d0b6d6f",
+      "width": 1280,
+      "height": 640
+    },
+    {
+      "source": "brand/brand-kit.svg",
+      "artifact": "brand/brand-kit.png",
+      "source_sha256": "503165bed14b65241d9034c0335ad97c072bf6bd7f14bed33d8f9781a52b23b6",
+      "artifact_sha256": "9ccc67342d7d4e5decc10667b547b1a0ce5eb42dc5f616aededae1ff36a0a5b2",
+      "width": 2400,
+      "height": 1800
+    }
+  ]
+}

@@ -54,12 +54,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.classList.toggle('light', theme === 'light');
     document
       .querySelector('meta[name="color-scheme"]')
       ?.setAttribute('content', theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#101A2B' : '#F7F2E7');
+      ?.setAttribute('content', theme === 'dark' ? '#0D1C19' : '#F6F5EF');
   }, [theme]);
 
   const toggleTheme = () => {

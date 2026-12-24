@@ -1,6 +1,5 @@
 @import "tailwindcss";
-/* Keep the generated product palette as the compatibility layer; the
-   separate website uses the Field Guide's semantic overrides. */
+/* One generated Fieldnotes palette across the app, CLI and site. */
 @import "./brand-tokens.css";
 @import "./field-guide-tokens.css";
 
@@ -24,14 +23,14 @@
   --color-alert: var(--alert);
   --color-ok: var(--ok);
   --color-paper: var(--paper);
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
+  --radius-4xl: 20px;
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Roboto Mono,
     Menlo, Monaco, Consolas, monospace;
@@ -159,7 +158,7 @@ body {
 *:focus-visible {
   outline: 2px solid var(--match);
   outline-offset: 3px;
-  border-radius: 0;
+  border-radius: 4px;
 }
 
 button,

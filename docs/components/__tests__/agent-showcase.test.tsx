@@ -160,12 +160,13 @@ describe('WP-C1 showcase accuracy regressions', () => {
     expect(screen.getByTestId('index-count').textContent).toMatch(/^1 of 18 rows/);
   });
 
-  it('ProductWalkthrough renders both screenshots without a sandbox apology', () => {
+  it('ProductWalkthrough displays dated capture evidence, not outdated application screenshots', () => {
     const { container } = render(<ProductWalkthrough />);
-    expect(container.textContent).not.toContain('not available in this environment');
-    const imgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
-    expect(imgs).toContain('/assets/capture_studio.png');
-    expect(imgs).toContain('/assets/document_library.png');
+    expect(container.textContent).toContain('Historical capture recorded on 2026-11-13');
+    expect(container.textContent).toContain('docharvest capture https://docusaurus.io/docs');
+    expect(container.textContent).toContain('book.md');
+    expect(container.textContent).toContain('content_hash');
+    expect(container.querySelectorAll('img')).toHaveLength(0);
   });
 
   it('InstallModal Docker tab matches Dockerfile and docharvest capture', async () => {
