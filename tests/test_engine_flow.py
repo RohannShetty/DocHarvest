@@ -415,7 +415,7 @@ class TestEngineWpA3Regressions:
                 self.gets.append(url)
 
                 class Resp:
-                    status_code = 403
+                    status_code = 404 if url.endswith("/robots.txt") else 403
                     text = "<html><title>Just a moment...</title></html>"
                     encoding = "utf-8"
                     apparent_encoding = "utf-8"
@@ -447,7 +447,7 @@ class TestEngineWpA3Regressions:
         assert "anti-bot" in raw.get("error", "").lower()
 
     def test_revalidated_pages_skip_link_rewriting(self, tmp_path, monkeypatch):
-        from docharvest.output_contract import CapturedPage, write_page_tree
+        from docharvest.output_contract import CapturedPage, write_page_tree, content_hash
         from docharvest.paths import library_root
         from docharvest.providers.generic import GenericProvider
         from docharvest.revalidate import save_cache
@@ -463,7 +463,7 @@ class TestEngineWpA3Regressions:
             [CapturedPage(url=target, title="Intro", content=stored_body)],
             crawl_date="2026-01-01T00:00:00Z",
         )
-        save_cache("reval.example.com", {target: {"etag": '"v1"', "last_modified": None, "content_hash": "x"}})
+        save_cache("reval.example.com", {target: {"etag": '"v1"', "last_modified": None, "content_hash": content_hash(stored_body)}})
 
         class RevalSession:
             def get(self, url, **kwargs):

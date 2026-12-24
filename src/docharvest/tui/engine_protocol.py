@@ -38,6 +38,7 @@ class CaptureOptions:
     timeout: float = 20.0
     render: bool = False                  # render client-side JS (headless browser)
     cancel_check: Callable[[], bool] | None = None  # cooperative cancellation
+    full_refresh: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,15 @@ class CaptureResult:
     book_file: Path | None
     manifest_file: Path | None     # llms.txt
     version_id: str | None         # snapshot id created, if snapshotting
+    discovered: int | None = None
+    pages_failed: int = 0
+    failed_urls: tuple[tuple[str, str], ...] = ()
+    pages_revalidated: int = 0
+    pages_retained: int = 0
+    removed_urls: tuple[str, ...] = ()
+    partial: bool = False
+    report_path: Path | None = None
+    partial_path: Path | None = None
 
 
 @dataclass(frozen=True)

@@ -103,7 +103,7 @@ _FLATTEN_SECTIONS = frozenset({"defaults", "download", "output", "capture"})
 # Keys understood by CaptureOptions.
 _CAPTURE_OPTION_KEYS = frozenset({
     "workers", "max_pages", "path_scope", "exclude_paths", "site_versions",
-    "output_mode", "local_dir", "snapshot", "timeout", "render",
+    "output_mode", "local_dir", "snapshot", "timeout", "render", "full_refresh",
 })
 
 
@@ -300,6 +300,7 @@ def capture_options_from_config(
         snapshot=bool(merged.get("snapshot", True)),
         timeout=float(merged.get("timeout") or CAPTURE_DEFAULTS["timeout"]),
         render=bool(merged.get("render", False)),
+        full_refresh=bool(merged.get("full_refresh", False)),
     )
 
 

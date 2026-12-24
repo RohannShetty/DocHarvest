@@ -1,6 +1,6 @@
-"""Incremental refresh prototype (SPIKE 026).
+"""Conditional refresh for verified stored pages.
 
-Behind ``DOCHARVEST_CHANGED_ONLY=1``, page fetches carry the validators from
+Facade-managed captures default to safe conditional refresh; page fetches carry validators from
 the previous capture (``If-None-Match`` / ``If-Modified-Since``). A ``304 Not
 Modified`` is resolved against the domain's stored page tree, so the provider
 pipeline emits the same Markdown without a body transfer.
@@ -9,7 +9,7 @@ The cache is a *hint*, never a source of truth: validators are only sent for a
 URL that also has a stored page to fall back on, and the server remains the
 authority on whether a page changed.
 
-Layout (spike-only, reversible by deleting the directory)::
+Cache layout (reversible by deleting the directory)::
 
     <library>/cache/<domain>/revalidate.json
     {"<url>": {"etag", "last_modified", "content_hash"}}
@@ -46,21 +46,21 @@ def changed_only_enabled() -> bool:
     return (os.environ.get(ENV_CHANGED_ONLY) or "").strip() == "1"
 
 
-def _cache_dir(domain: str) -> Path:
+def _cache_dir(domain: str, base_dir=None) -> Path:
     return (
-        library_root(create=True)
+        (Path(base_dir) if base_dir is not None else library_root(create=True))
         / CACHE_DIR_NAME
         / domain_to_path_name(canonical_domain(domain))
     )
 
 
-def cache_path(domain: str) -> Path:
-    return _cache_dir(domain) / CACHE_FILE_NAME
+def cache_path(domain: str, base_dir=None) -> Path:
+    return _cache_dir(domain, base_dir) / CACHE_FILE_NAME
 
 
-def load_cache(domain: str) -> dict[str, dict[str, Any]]:
+def load_cache(domain: str, base_dir=None) -> dict[str, dict[str, Any]]:
     """Load the per-domain validator cache; any problem degrades to empty."""
-    path = cache_path(domain)
+    path = cache_path(domain, base_dir)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -70,11 +70,11 @@ def load_cache(domain: str) -> dict[str, dict[str, Any]]:
     return {url: entry for url, entry in data.items() if isinstance(entry, dict)}
 
 
-def save_cache(domain: str, entries: dict[str, dict[str, Any]]) -> None:
+def save_cache(domain: str, entries: dict[str, dict[str, Any]], base_dir=None) -> None:
     """Persist the validator cache atomically; failure is non-fatal."""
     try:
         payload = json.dumps(entries, ensure_ascii=False)
-        atomic_write_text(cache_path(domain), payload)
+        atomic_write_text(cache_path(domain, base_dir), payload)
     except Exception:  # noqa: BLE001 - cache is best-effort
         pass
 
@@ -99,22 +99,22 @@ def rename_cache(old_domain: str, new_domain: str) -> None:
         pass
 
 
-def _stored_pages_dir(domain: str) -> Path:
+def _stored_pages_dir(domain: str, base_dir=None) -> Path:
     return (
-        library_root(create=True)
+        (Path(base_dir) if base_dir is not None else library_root(create=True))
         / "docs"
         / domain_to_path_name(canonical_domain(domain))
         / "pages"
     )
 
 
-def _build_page_index(domain: str) -> dict[str, str]:
+def _build_page_index(domain: str, base_dir=None) -> dict[str, str]:
     """Map each stored page's ``source_url`` to its pages/-relative path.
 
     Built once per capture so a 304 can resolve its body without touching the
     network. Malformed/missing frontmatter simply omits that page.
     """
-    pages_dir = _stored_pages_dir(domain)
+    pages_dir = _stored_pages_dir(domain, base_dir)
     if not pages_dir.is_dir():
         return {}
     index: dict[str, str] = {}
@@ -141,13 +141,13 @@ def _load_stored_markdown(pages_dir: Path, relpath: str) -> str | None:
     except ValueError:
         return None
     try:
-        raw = target.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        raw = target.read_bytes().decode("utf-8")
+    except (OSError, UnicodeError):
         return None
     _, body = parse_frontmatter(raw)
     # write_page_tree stores ``frontmatter + "\n" + content.rstrip() + "\n"``;
     # strip exactly the framing newlines so the body round-trips byte-for-byte.
-    return body.strip("\n")
+    return body.removeprefix("\n").removesuffix("\n")
 
 
 def _synthetic_200(url: str, body: str) -> requests.Response:
@@ -176,13 +176,14 @@ class ConditionalSession:
         entries: dict[str, dict[str, Any]],
         record_urls: Iterable[str],
         domain: str = "",
+        base_dir=None,
     ):
         self._session = session
         self.cache = entries
         self._record = set(record_urls)
         self.domain = canonical_domain(domain) if domain else ""
-        self._pages_dir = _stored_pages_dir(self.domain) if self.domain else Path()
-        self._page_index = _build_page_index(self.domain) if self.domain else {}
+        self._pages_dir = _stored_pages_dir(self.domain, base_dir) if self.domain else Path()
+        self._page_index = _build_page_index(self.domain, base_dir) if self.domain else {}
         self._revalidated: dict[str, str] = {}
         # One response per URL per capture: a pre-warm GET and the provider's
         # later GET must not hit the network twice.
@@ -201,6 +202,12 @@ class ConditionalSession:
         relpath = self._page_index.get(url)
         with self._lock:
             entry = self.cache.get(url) if relpath is not None else None
+        # The cache and exact persisted Markdown must agree before validators
+        # can be sent. Old raw-HTML hash caches and corrupted/edited pages
+        # automatically fall back to a fresh fetch.
+        stored = _load_stored_markdown(self._pages_dir, relpath) if entry and relpath else None
+        if stored is None or hashlib.sha256(stored.encode("utf-8")).hexdigest() != entry.get("content_hash"):
+            entry = None
         headers = dict(kwargs.pop("headers", {}) or {})
         if entry:
             if entry.get("etag"):
@@ -210,7 +217,7 @@ class ConditionalSession:
         response = self._session.get(url, headers=headers, **kwargs)
 
         if response.status_code == 304 and entry and relpath is not None:
-            markdown = _load_stored_markdown(self._pages_dir, relpath)
+            markdown = stored
             if markdown is not None:
                 synthetic = _synthetic_200(url, markdown)
                 with self._lock:
@@ -220,7 +227,13 @@ class ConditionalSession:
                         self._responses[url] = synthetic
                 return synthetic
 
-        if response.status_code == 200 and url in self._record:
+        if response.status_code == 304:
+            # Unexpected 304: make an explicit unconditional attempt rather
+            # than fabricate content. A second 304 is reported as a failure.
+            headers = {k: v for k, v in headers.items() if k.lower() not in ("if-none-match", "if-modified-since")}
+            response = self._session.get(url, headers=headers, **kwargs)
+
+        if response.status_code == 200 and url in self._record and getattr(response, "url", url) in (None, "", url):
             body = response.text
             validator = {
                 "etag": response.headers.get("ETag"),

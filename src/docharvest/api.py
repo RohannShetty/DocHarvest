@@ -30,17 +30,21 @@ be monkeypatched:
 from __future__ import annotations
 
 import re
+import json
+import inspect
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal
 from urllib.parse import urlparse
 
-from .identity import canonical_domain
-from .io_utils import atomic_write_text
+from .identity import canonical_domain, normalize_url
+from .io_utils import atomic_write_text, parse_frontmatter, frontmatter_value
 from .output_contract import (
     CapturedPage,
     PublishOutcome,
     derive_site_title,
+    content_hash,
     publish,
     utc_now_iso,
 )
@@ -92,6 +96,7 @@ class CaptureOptions:
     cancel_check: Callable[[], bool] | None = None
     render: bool = False                  # render client-side JS with headless browser
     min_content_chars: int = CAPTURE_DEFAULTS["min_content_chars"]
+    full_refresh: bool = False            # skip conditional revalidation
 
 
 @dataclass(frozen=True)
@@ -121,6 +126,15 @@ class CaptureResult:
     book_file: Path | None
     manifest_file: Path | None     # llms.txt
     version_id: str | None         # snapshot id created, if snapshotting
+    discovered: int | None = None
+    pages_failed: int = 0
+    failed_urls: tuple[tuple[str, str], ...] = ()
+    pages_revalidated: int = 0
+    pages_retained: int = 0
+    removed_urls: tuple[str, ...] = ()
+    partial: bool = False
+    report_path: Path | None = None
+    partial_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -129,7 +143,7 @@ class BatchItemResult:
 
     url: str
     ok: bool
-    result: CaptureResult | None = None   # None when ok=False
+    result: CaptureResult | None = None   # may contain a diagnostic zero-page result
     error: str | None = None              # populated when ok=False
 
 
@@ -141,6 +155,7 @@ class CaptureBatchResult:
     succeeded: int
     failed: int
     cancelled: bool
+    partial: int = 0
 
 
 # ── Seams (monkeypatch targets for tests) ───────────────────────────────
@@ -414,6 +429,32 @@ def normalize_engine_result(raw, source_url: str):
     return pages, provider, discovered, failed
 
 
+def _verified_tree(root: Path) -> dict[str, CapturedPage]:
+    """Read prior exact page bodies only when their provenance hash verifies."""
+    pages: dict[str, CapturedPage] = {}
+    if not root.is_dir():
+        return pages
+    for file in sorted(root.rglob("*.md")):
+        try:
+            if not file.is_file() or file.is_symlink():
+                continue
+            file.resolve().relative_to(root.resolve())
+            fm, body = parse_frontmatter(file.read_bytes().decode("utf-8"))
+            body = body.removeprefix("\n").removesuffix("\n")
+            url = frontmatter_value(fm, "source_url")
+            expected = frontmatter_value(fm, "content_hash")
+            if not url or not expected or content_hash(body) != expected:
+                continue
+            pages[normalize_url(url)] = CapturedPage(
+                url, frontmatter_value(fm, "title"), body,
+                frontmatter_value(fm, "site_version"),
+                captured_at=frontmatter_value(fm, "crawl_date"),
+            )
+        except (OSError, ValueError, UnicodeError):
+            continue
+    return pages
+
+
 # ── The facade ──────────────────────────────────────────────────────────
 
 
@@ -474,6 +515,11 @@ def capture(
             elif not is_system_dir:
                 local_dir = cwd / f"{path_name}-docs"
 
+        prior_library = (_verified_tree(storage.pages_dir(domain))
+                         if effective_output_mode in ("library", "both") else {})
+        prior_local = (_verified_tree(Path(local_dir) / "pages")
+                       if effective_output_mode in ("local", "both") and local_dir is not None else {})
+
         # ── Single snapshot point BEFORE download starts ────────────
         version_id: str | None = None
         if (
@@ -487,7 +533,7 @@ def capture(
                 warnings.append(f"Snapshot of previous capture failed: {exc}")
 
         # ── Download via the engine ─────────────────────────────────
-        engine_counts: dict = {"discovered": None, "failed": 0, "error": None}
+        engine_counts: dict = {"discovered": None, "failed": 0, "error": None, "failed_urls": []}
 
         def on_engine_event(data: dict) -> None:
             phase = data.get("phase")
@@ -502,9 +548,13 @@ def capture(
                                    size_kb=data.get("size_kb")))
             elif phase == "error":
                 engine_counts["failed"] += 1
+                if data.get("url"):
+                    engine_counts["failed_urls"].append((str(data["url"]), str(data.get("error") or "Download failed")))
                 emit(ProgressEvent(kind="failed",
                                    url=data.get("url"),
                                    message=data.get("error")))
+            elif phase == "warning":
+                warnings.append(str(data.get("message") or "Capture warning"))
             elif phase == "done" and data.get("error"):
                 engine_counts["error"] = data.get("error")
 
@@ -519,67 +569,47 @@ def capture(
             min_content_chars = _configured_min_content_chars()
 
         stream_download = _load_stream_download()
+        kwargs = dict(
+            path_scope=list(options.path_scope), exclude_paths=list(options.exclude_paths),
+            timeout=options.timeout, max_pages=options.max_pages, workers=options.workers,
+            progress_callback=on_engine_event, cancel_check=options.cancel_check,
+            render=options.render, min_content_chars=min_content_chars,
+            incremental=(effective_output_mode in ("both", "library") and not options.full_refresh),
+            collect_validators=effective_output_mode in ("both", "library"),
+            previous_pages=tuple(page.url for page in {**prior_local, **prior_library}.values()),
+            library_base=storage.base,
+        )
+        # Old extension/fake engines with explicit signatures still receive
+        # their supported parameters, without catching internal TypeErrors and
+        # accidentally running a crawl a second time.
         try:
-            try:
-                raw = stream_download(
-                    url,
-                    path_scope=list(options.path_scope),
-                    exclude_paths=list(options.exclude_paths),
-                    timeout=options.timeout,
-                    max_pages=options.max_pages,
-                    workers=options.workers,
-                    progress_callback=on_engine_event,
-                    cancel_check=options.cancel_check,
-                    render=options.render,
-                    min_content_chars=min_content_chars,
-                )
-            except TypeError as exc:
-                if "min_content_chars" in str(exc):
-                    raw = stream_download(
-                        url,
-                        path_scope=list(options.path_scope),
-                        exclude_paths=list(options.exclude_paths),
-                        timeout=options.timeout,
-                        max_pages=options.max_pages,
-                        workers=options.workers,
-                        progress_callback=on_engine_event,
-                        cancel_check=options.cancel_check,
-                        render=options.render,
-                    )
-                elif "render" in str(exc):
-                    raw = stream_download(
-                        url,
-                        path_scope=list(options.path_scope),
-                        exclude_paths=list(options.exclude_paths),
-                        timeout=options.timeout,
-                        max_pages=options.max_pages,
-                        workers=options.workers,
-                        progress_callback=on_engine_event,
-                        cancel_check=options.cancel_check,
-                    )
-                elif options.cancel_check is not None and "cancel_check" in str(exc):
-                    raw = stream_download(
-                        url,
-                        path_scope=list(options.path_scope),
-                        exclude_paths=list(options.exclude_paths),
-                        timeout=options.timeout,
-                        max_pages=options.max_pages,
-                        workers=options.workers,
-                        progress_callback=on_engine_event,
-                    )
-                else:
-                    raise
+            params = inspect.signature(stream_download).parameters
+            if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+                kwargs = {key: value for key, value in kwargs.items() if key in params}
+        except (ValueError, TypeError):
+            pass
+        try:
+            raw = stream_download(url, **kwargs)
         except TypeError as exc:
-            raise CaptureError(
-                f"Engine rejected the v7 stream_download signature: {exc}. "
-                f"Update docharvest.engine.stream_download to accept "
-                f"(url, *, path_scope, exclude_paths, timeout, max_pages, "
-                f"workers, progress_callback, render)."
-            ) from exc
+            raise CaptureError(f"Engine rejected the v7 stream_download signature or call: {exc}") from exc
+        if options.cancel_check and options.cancel_check():
+            raise CaptureError("Capture aborted by user")
 
         pages, provider_name, discovered_hint, failed_hint = \
             normalize_engine_result(raw, url)
         normalized_page_count = len(pages)
+        result_meta = raw if isinstance(raw, dict) else {}
+        pages_failed = int(failed_hint if failed_hint is not None else engine_counts["failed"])
+        failure_rows = result_meta.get("failed_urls", engine_counts["failed_urls"])
+        failed_urls = tuple((str(row[0]), str(row[1])) for row in failure_rows if isinstance(row, (list, tuple)) and len(row) == 2)
+        removed_urls = tuple(str(u) for u in result_meta.get("removed_urls", ()))
+        revalidated = int(result_meta.get("revalidated", 0))
+        limited = bool(result_meta.get("limited", False))
+        partial = bool(pages_failed or limited)
+        if pages_failed:
+            warnings.append(f"{pages_failed} page(s) failed; successful pages are retained separately from failures.")
+        if limited:
+            warnings.append("Capture stopped at the configured page limit; this is not a complete site capture.")
         discovered = discovered_hint if discovered_hint is not None else engine_counts["discovered"]
 
         short_count = 0
@@ -588,6 +618,7 @@ def capture(
                 1 for p in pages if len(p.content.strip()) < min_content_chars
             )
             if short_count:
+                partial = True
                 pages = [
                     p for p in pages if len(p.content.strip()) >= min_content_chars
                 ]
@@ -600,9 +631,12 @@ def capture(
             try:
                 import requests
                 from .providers import detect_provider
-                sess = requests.Session()
-                p = detect_provider(url, sess)
-                provider_name = getattr(p, "name", "")
+                from .utils.crawl_policy import guarded_session
+                with requests.Session() as transport:
+                    sess = guarded_session(url, transport)
+                    sess.check(url)
+                    p = detect_provider(url, sess)
+                    provider_name = getattr(p, "name", "")
             except Exception:
                 pass
 
@@ -657,8 +691,10 @@ def capture(
                     try:
                         import requests
                         from .providers.base import decode_response, looks_like_challenge_or_blocked, looks_like_spa_shell
-                        probe_sess = requests.Session()
-                        probe_resp = probe_sess.get(url, timeout=10)
+                        from .utils.crawl_policy import guarded_session
+                        with requests.Session() as transport:
+                            probe_sess = guarded_session(url, transport)
+                            probe_resp = probe_sess.get(url, timeout=10)
                         probe_html = decode_response(probe_resp)
                         if looks_like_challenge_or_blocked(probe_html, probe_resp.status_code):
                             is_blocked = True
@@ -689,17 +725,15 @@ def capture(
             emit(ProgressEvent(kind="written", count=0,
                                message="nothing written"))
             return CaptureResult(
-                source_url=url,
-                provider=provider,
+                source_url=url, provider=provider,
                 site_versions_found=site_versions_found,
-                pages_captured=0,
-                skipped=skipped,
-                warnings=tuple(warnings),
-                library_path=None,
-                local_path=None,
-                book_file=None,
-                manifest_file=None,
-                version_id=version_id,
+                pages_captured=0, skipped=skipped, warnings=tuple(warnings),
+                library_path=None, local_path=None, book_file=None,
+                manifest_file=None, version_id=version_id,
+                discovered=discovered, pages_failed=pages_failed,
+                failed_urls=failed_urls, pages_revalidated=revalidated,
+                pages_retained=len(prior_library or prior_local),
+                removed_urls=removed_urls, partial=True,
             )
 
         # Check for suspiciously thin captures
@@ -718,19 +752,87 @@ def capture(
         warnings.extend(screening.warnings)
 
         # ── Output routing ──────────────────────────────────────────
-        library_dir = storage.domain_dir(domain)
+        current_pages = pages
+        current_norms = {normalize_url(page.url) for page in current_pages}
+        removed_norms = {normalize_url(u) for u in removed_urls}
+        # Never discard a previously verified page merely because inventory
+        # discovery was incomplete or a scoped/partial refresh omitted it.
+        # Only explicit HTTP 404/410 observations in the engine mark removal.
+        # Local and library output retain their own prior material rather than
+        # leaking one destination's unrelated saved pages into the other.
+        def combine(prior):
+            retained = [page for key, page in prior.items()
+                        if key not in current_norms and key not in removed_norms]
+            return [*current_pages, *retained], retained
 
-        outcome: PublishOutcome = publish(
-            pages,
-            domain=domain,
-            source_url=url,
-            provider=provider,
-            output_mode=effective_output_mode,
-            local_dir=local_dir,
-            library_dir=library_dir,
-            security_findings=screening.manifest_findings() or None,
-            write_library_book=False,
-        )
+        library_pages, library_retained = combine(prior_library)
+        local_pages, local_retained = combine(prior_local)
+        retained_urls = sorted({p.url for p in library_retained + local_retained})
+        if retained_urls:
+            warnings.append(f"Retained {len(retained_urls)} previously verified page(s) not refreshed in this capture.")
+        if removed_urls:
+            warnings.append(f"Observed HTTP 404/410 for {len(removed_urls)} previously captured page(s); prior snapshots remain available.")
+
+        report = {
+            "source_url": url,
+            "status": "partial" if partial else "complete",
+            "discovered": discovered,
+            "captured": len(current_pages),
+            "failed": pages_failed,
+            "failed_urls": [{"url": u, "reason": reason} for u, reason in failed_urls],
+            "retained_urls": retained_urls,
+            "removed_urls": list(removed_urls),
+            "revalidated": revalidated,
+            "limited": limited,
+        }
+        library_dir = storage.domain_dir(domain)
+        outcomes = []
+        partial_path = None
+        report_folders = []
+        run_id = uuid.uuid4().hex
+        for mode, target_pages, folder in (
+            ("local", local_pages, local_dir),
+            ("library", library_pages, library_dir),
+        ):
+            if effective_output_mode not in (mode, "both") or folder is None:
+                continue
+            folder = Path(folder)
+            existing_book = folder / ("docs.md" if mode == "library" else "book.md")
+            isolated = partial and existing_book.is_file()
+            if isolated:
+                # Do not replace an existing verified active capture, metadata,
+                # search index or cache on a partial refresh. Preserve the new
+                # successful pages and a self-contained partial report.
+                folder = folder / "partials" / run_id
+                partial_path = partial_path or folder
+                warnings.append(f"Previous {mode} capture was preserved; partial artifacts saved to {folder}.")
+            report_folders.append(folder)
+            # Screen retained as well as fresh pages; preserve the actual
+            # crawl_date of retained entries when rewriting the page tree.
+            findings = screen_pages(target_pages)
+            warnings.extend(w for w in findings.warnings if w not in warnings)
+            outcomes.append((mode, isolated, publish(
+                findings.pages, domain=domain, source_url=url, provider=provider,
+                output_mode=mode, local_dir=Path(folder) if mode == "local" else None,
+                library_dir=Path(folder) if mode == "library" else None,
+                security_findings=findings.manifest_findings() or None,
+                write_library_book=isolated,
+                capture_report=report,
+            )))
+        outcome = PublishOutcome()
+        for mode, isolated, item in outcomes:
+            outcome.local_path = outcome.local_path or item.local_path
+            # An isolated partial is not an active library publication.
+            if not isolated:
+                outcome.library_path = outcome.library_path or item.library_path
+            outcome.book_file = outcome.book_file or item.book_file
+            outcome.manifest_file = outcome.manifest_file or item.manifest_file
+            outcome.full_manifest_file = outcome.full_manifest_file or item.full_manifest_file
+            outcome.page_files.extend(item.page_files)
+            outcome.bytes_written += item.bytes_written
+            outcome.library_bytes_written += item.library_bytes_written
+            if (mode == "library" and not isolated) or not outcome.book_text:
+                outcome.book_text = item.book_text
 
         # ── Library metadata + search index (library mode only) ────
         book_text = outcome.book_text or (
@@ -744,19 +846,21 @@ def capture(
             else outcome.bytes_written
         )
         total_kb = round(lib_bytes / 1024, 1)
-        site_title = derive_site_title(pages, domain)
+        site_title = derive_site_title(library_pages if outcome.library_path else local_pages, domain)
         if outcome.library_path is not None:
+            published_library = False
             try:
                 storage.save_doc(
                     domain=domain,
                     content=book_text,
                     url=url,
                     title=site_title,
-                    pages=len(pages),
+                    pages=len(library_pages),
                     provider=provider,
-                    new_pages=len(pages),
+                    new_pages=len(current_pages),
                     size_kb=total_kb,
                 )
+                published_library = True
             except Exception as exc:  # noqa: BLE001 — metadata is best-effort
                 warnings.append(f"Library metadata update failed: {exc}")
                 try:
@@ -765,6 +869,28 @@ def capture(
                         atomic_write_text(latest_path, book_text)
                 except Exception:  # noqa: BLE001
                     pass
+
+            if published_library:
+                # Commit only validators for pages actually materialized and
+                # hash-verified in the new library. Stale failed or deleted
+                # entries are invalidated so retry is never suppressed.
+                try:
+                    from .revalidate import load_cache, save_cache
+                    entries = load_cache(domain, base_dir=storage.base)
+                    actual = _verified_tree(storage.pages_dir(domain))
+                    for failed_url, _ in failed_urls:
+                        entries.pop(failed_url, None)
+                    for removed_url in removed_urls:
+                        entries.pop(removed_url, None)
+                    for current in current_pages:
+                        entries.pop(current.url, None)
+                    for u, entry in result_meta.get("validator_updates", {}).items():
+                        saved = actual.get(normalize_url(u))
+                        if saved and normalize_url(u) in current_norms:
+                            entries[u] = {**entry, "content_hash": content_hash(saved.content)}
+                    save_cache(domain, entries, base_dir=storage.base)
+                except Exception as exc:
+                    warnings.append(f"Incremental refresh cache update failed: {exc}")
 
             try:
                 from .search import SearchIndex
@@ -781,12 +907,21 @@ def capture(
             except Exception as exc:  # noqa: BLE001 — indexing is best-effort
                 warnings.append(f"Search indexing failed: {exc}")
 
-        emit(ProgressEvent(kind="written", count=len(pages),
+        report_path = None
+        for folder in report_folders:
+            if folder is not None:
+                try:
+                    saved_report = atomic_write_text(Path(folder) / "capture-report.json", json.dumps(report, indent=2) + "\n")
+                    report_path = report_path or saved_report
+                except Exception as exc:
+                    warnings.append(f"Capture report write failed: {exc}")
+
+        emit(ProgressEvent(kind="written", count=len(current_pages),
                            message=str(outcome.local_path or outcome.library_path)))
 
         if discovered is not None:
             unaccounted = max(0, int(discovered) - normalized_page_count
-                              - (failed_hint or engine_counts["failed"]))
+                              - pages_failed - len(removed_urls))
             skipped += unaccounted
 
         return CaptureResult(
@@ -801,6 +936,15 @@ def capture(
             book_file=outcome.book_file,
             manifest_file=outcome.manifest_file,
             version_id=version_id,
+            discovered=discovered,
+            pages_failed=pages_failed,
+            failed_urls=failed_urls,
+            pages_revalidated=revalidated,
+            pages_retained=len(retained_urls),
+            removed_urls=removed_urls,
+            partial=partial,
+            report_path=report_path,
+            partial_path=partial_path,
         )
     finally:
         lock.release()
@@ -840,7 +984,11 @@ def capture_many(
                 items.append(BatchItemResult(url=url, ok=False, error=str(exc)))
                 continue
             raise
-        items.append(BatchItemResult(url=url, ok=True, result=result))
+        if result.pages_captured:
+            items.append(BatchItemResult(url=url, ok=True, result=result))
+        else:
+            items.append(BatchItemResult(url=url, ok=False, result=result,
+                                         error="; ".join(result.warnings) or "No pages captured"))
 
     succeeded = sum(1 for item in items if item.ok)
     failed = sum(1 for item in items if not item.ok)
@@ -849,4 +997,5 @@ def capture_many(
         succeeded=succeeded,
         failed=failed,
         cancelled=cancelled,
+        partial=sum(1 for item in items if item.ok and item.result and item.result.partial),
     )

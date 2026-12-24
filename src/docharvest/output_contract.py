@@ -57,6 +57,7 @@ class CapturedPage:
     title: str
     content: str                 # Markdown body WITHOUT frontmatter
     site_version: str = ""       # e.g. "v2", "" when the site has no versions
+    captured_at: str = ""        # retain original timestamp for unrefreshed pages
 
 
 @dataclass
@@ -109,8 +110,8 @@ def render_frontmatter(page: CapturedPage, crawl_date: str) -> str:
         "---",
         f"source_url: {_yaml(page.url)}",
         f"title: {_yaml(page.title)}",
-        f"crawl_date: {_yaml(crawl_date)}",
-        f"content_hash: {_yaml(content_hash(page.content))}",
+        f"crawl_date: {_yaml(page.captured_at or crawl_date)}",
+        f"content_hash: {_yaml(content_hash(page.content.rstrip()))}",
         f"site_version: {_yaml(page.site_version)}",
         "---",
         "",
@@ -411,7 +412,7 @@ def build_full_manifest(
                 "",
                 f"# {title}",
                 f"> Source: {page.url}",
-                f"> Content hash: {content_hash(page.content)}",
+                f"> Content hash: {content_hash(page.content.rstrip())}",
                 "",
                 page.content.rstrip(),
                 "",
@@ -435,6 +436,7 @@ def publish(
     crawl_date: str | None = None,
     security_findings: list[dict] | None = None,
     write_library_book: bool = True,
+    capture_report: dict | None = None,
 ) -> PublishOutcome:
     """Write the full output contract to the configured destinations.
 
@@ -484,6 +486,16 @@ def publish(
         provider=provider,
         crawl_date=crawl_date,
     )
+    if capture_report is not None:
+        notice = (
+            "\n> Capture outcome: " + str(capture_report.get("status", "unknown"))
+            + f"; {capture_report.get('captured', 0)} captured, "
+            + f"{capture_report.get('failed', 0)} failed, "
+            + f"{len(capture_report.get('retained_urls', []))} prior page(s) retained. "
+            + "See capture-report.json for failure/removal details.\n"
+        )
+        book_text += notice
+        full_manifest_text += notice
     outcome.book_text = book_text
 
     for book_name, root in targets:
@@ -500,6 +512,8 @@ def publish(
             security_findings=security_findings,
             relpaths=relpaths,
         )
+        if capture_report is not None:
+            manifest_text += notice
         if book_name == "docs.md" and not write_library_book:
             book_file = root / book_name
         else:
