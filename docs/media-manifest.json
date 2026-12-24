@@ -1,5 +1,33 @@
 {
   "schema_version": 1,
-  "status": "unavailable",
-  "shots": []
+  "status": "captured",
+  "version": "11.9.0",
+  "product_source_commit": "05f01cd1195410e7e024f25db11861642c7881cf",
+  "package_sha256": "9da518a4bcc350a0be7f73cd463a7ba21d46ee2eecc29b9b71cdbb59f1dd9a7e",
+  "capture_mode": "packaged-browser",
+  "capture_command": "python scripts/gui_browser_smoke.py --channel msedge --screenshots <runner-temp>/doch-gui-browser",
+  "fixture_id": "gui_browser_smoke.py deterministic synthetic loopback good/partial fixture",
+  "fixture_sha256": "936455a03422ad642b7afef73b63bb3ea5e0694366856225a91cc4fb62655b58",
+  "captured_at": "2026-12-24T18:39:39Z",
+  "captured_at_note": "UTC end of successful GUI acceptance session, not an individual screenshot timestamp.",
+  "capture_run": "https://github.com/RohannShetty/DocHarvest/actions/runs/51645296746",
+  "capture_artifact_sha256": "bac167218398dce8aee215ef6ccd8247145b93261972da7f5439fe01429820fe",
+  "viewport": {
+    "width": 1366,
+    "height": 900,
+    "dpr": 1
+  },
+  "theme": "dark",
+  "shots": [
+    {
+      "name": "capture-complete.png",
+      "screen": "Capture workbench: completed two-page synthetic capture",
+      "sha256": "38cf133cb5b1043f01c3174117b0fec40186b5be0c802a68adbb8bca36dee501"
+    },
+    {
+      "name": "reader-source.png",
+      "screen": "Library reader: selected guide, source link, hash and loaded text",
+      "sha256": "fae6f112ae6f45ee420cf463e9d5d7ce19e72f9c00c45e96ff0feba3b62249ab"
+    }
+  ]
 }

@@ -25,6 +25,10 @@ pip install docharvest && docharvest capture https://docs.example.com/
 
 [Product media evidence](docs/MEDIA_MANIFEST.md) · [Desktop GUI guide](docs/GUI_GUIDE.md)
 
+<img src="assets/product/capture-complete.png" alt="DocHarvest 11.9.0 capture workbench showing two saved synthetic pages" width="860" />
+
+*Actual packaged browser companion, using a two-page synthetic fixture. See the [source-linked reader](assets/product/reader-source.png) and [media provenance](docs/MEDIA_MANIFEST.md).*
+
 </div>
 
 ---

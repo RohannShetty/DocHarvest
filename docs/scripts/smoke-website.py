@@ -124,7 +124,29 @@ def main() -> None:
                         response = page.goto(root + route, wait_until="networkidle", timeout=15000)
                         assert response and response.ok, f"Navigation failed: {width} {route}"
                         page.evaluate("document.fonts.ready")
+                        logo = page.locator("header img[src$='/assets/logo.svg']")
+                        expect(logo).to_have_attribute("src", f"{base}/assets/logo.svg")
+                        page.wait_for_function(
+                            "(img) => img.complete && img.naturalWidth > 0",
+                            arg=logo.element_handle(),
+                        )
+                        links = page.locator("a[href^='/']").evaluate_all(
+                            "(anchors) => anchors.map(a => a.getAttribute('href'))",
+                        )
+                        if base:
+                            assert all(path.startswith(base + "/") for path in links), f"Unprefixed link: {route}: {links}"
                         expect(page.get_by_role("heading", level=1)).to_be_visible()
+                        if route == "/":
+                            for filename in ("capture-complete.png", "reader-source.png"):
+                                shot = page.locator(f"img[src$='/assets/product/{filename}']")
+                                expect(shot).to_have_attribute("src", f"{base}/assets/product/{filename}")
+                                shot.scroll_into_view_if_needed()
+                                page.wait_for_function(
+                                    "(img) => img.complete && img.naturalWidth === 1366 && img.naturalHeight === 900",
+                                    arg=shot.element_handle(),
+                                )
+                            page.evaluate("window.scrollTo(0, 0)")
+                            page.wait_for_function("window.scrollY <= 1")
                         dimensions = page.evaluate(
                             """() => ({
                                 viewport: document.documentElement.clientWidth,
@@ -139,6 +161,16 @@ def main() -> None:
                         page.screenshot(path=args.output / shot, full_page=False, animations="disabled")
                         evidence["pages"].append({"width": width, "route": route, "dimensions": dimensions, "screenshot": shot})
                     page.goto(root + "/", wait_until="networkidle")
+                    # Exercise real link navigation, not just direct page.goto.
+                    compatibility = page.get_by_role("link", name="Explore the compatibility directory")
+                    expect(compatibility).to_have_attribute("href", base + "/compatibility/")
+                    compatibility.click()
+                    expect(page).to_have_url(root + "/compatibility/")
+                    expect(page.get_by_role("heading", level=1)).to_contain_text("One local library.")
+                    page.wait_for_load_state("networkidle")
+                    page.get_by_role("navigation", name="Breadcrumb").get_by_role("link", name="DocHarvest").click()
+                    expect(page).to_have_url(root + "/")
+                    page.wait_for_load_state("networkidle")
                     expect(page.get_by_text("Historical sample")).to_be_visible()
                     expect(page.get_by_label("Illustrative capture path")).to_be_visible()
                     expect(page.get_by_label("Captured Markdown excerpt")).to_contain_text("source_url:")

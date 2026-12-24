@@ -1,14 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Page from '../../app/page';
 import { ThemeProvider } from '../ThemeProvider';
-
-// Test the guide anchors without Next's viewport-prefetch observer.
-vi.mock('next/link', () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
-}));
 
 afterEach(() => {
   cleanup();
@@ -77,6 +71,15 @@ describe('DocHarvest homepage', () => {
     expect(gui).toHaveFocus();
     expect(gui).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel', { name: 'Desktop GUI' })).toHaveTextContent('docharvest gui');
+  });
+
+  it('shows two genuine product screenshots with accessible descriptions', () => {
+    showHomepage();
+    const capture = screen.getByRole('img', { name: 'DocHarvest capture workbench showing two saved synthetic pages' });
+    const reader = screen.getByRole('img', { name: 'DocHarvest document reader showing source URL and stored content hash' });
+    expect(capture.getAttribute('src')).toMatch(/\/assets\/product\/capture-complete\.png$/);
+    expect(reader.getAttribute('src')).toMatch(/\/assets\/product\/reader-source\.png$/);
+    expect(screen.getByText(/Actual 11.9.0 packaged browser companion/)).toBeInTheDocument();
   });
 
   it('keeps the original section links addressable', () => {

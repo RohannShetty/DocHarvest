@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { StaticLink } from '@/components/StaticLink';
 import { Fragment, useState } from 'react';
 import { filterHarnesses, sourceLabel, statusLabel, transportLabel, type Harness } from '@/lib/compatibility';
 import { integrationGuide, quickSetups } from '@/lib/integrationGuides';
@@ -41,7 +41,7 @@ export function Directory({ rows }: { rows: Harness[] }) {
           <td><span className={styles.badge} data-status={h.status}>{statusLabel(h)}</span><small>{h.route_ids.length ? h.route_ids.join(', ') : 'No installer ID'}</small><small>{h.is_client ? h.live_docharvest_verified ? 'Live test recorded' : 'Live client not verified' : 'Not a client'}</small>{h.lifecycle === 'legacy' && <small>Legacy client</small>}{!quickSetups[h.id] && h.known_limits.map(limit => <small key={limit}>{limit}</small>)}</td>
           <td>{transportLabel(h)}{h.native_scope && <small>{h.native_scope}</small>}</td>
           <td>{h.skill_roots.length ? h.skill_roots.map(root => <code key={root}>{root}</code>) : h.documented_skill_path ? <><code>{h.documented_skill_path}</code><small>Product guidance only</small></> : h.skill_path_candidates.length ? <details><summary>Unverified paths</summary>{h.skill_path_candidates.map(root => <code key={root}>{root}</code>)}<small>Discovery inventory only</small></details> : 'Not established'}</td>
-          <td>{integrationGuide(h.id) && <Link className={styles.guideLink} href={`/integrations/${h.id}/`}>Setup recipe</Link>}{h.evidence.map((href, i) => <a key={href} href={href}>Vendor reference {h.evidence.length > 1 ? i + 1 : ''}</a>)}{!h.evidence.length && <small>No vendor reference recorded</small>}</td>
+          <td>{integrationGuide(h.id) && <StaticLink className={styles.guideLink} href={`/integrations/${h.id}/`}>Setup recipe</StaticLink>}{h.evidence.map((href, i) => <a key={href} href={href}>Vendor reference {h.evidence.length > 1 ? i + 1 : ''}</a>)}{!h.evidence.length && <small>No vendor reference recorded</small>}</td>
         </tr>{quickSetups[h.id] && <tr className={styles.recipeRow}><td colSpan={5}><details className={styles.quick}><summary>{h.name}: local setup</summary><p><strong>Scope:</strong> {quickSetups[h.id].scope}</p><p>{quickSetups[h.id].instruction}</p><GuideCode label={`${h.name} setup command`} value={quickSetups[h.id].command} /><p>Restart the client and check for search_docs and read_doc; verify against a known local capture. Remove only the named server registration to disconnect.</p>{h.known_limits.map(limit => <p key={limit}>{limit}</p>)}</details></td></tr>}</Fragment>)}</tbody>
       </table>
     </div>}

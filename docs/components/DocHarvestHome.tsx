@@ -2,17 +2,20 @@
 
 import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, Copy } from 'lucide-react';
-import Link from 'next/link';
+import Image from 'next/image';
+import { StaticLink } from '@/components/StaticLink';
 import { Header } from './Header';
 import { IndexSheet } from './IndexSheet';
 import { InstallModal } from './InstallModal';
 import { SiteFooter } from './SiteFooter';
 import { WORKFLOW_PATHS } from './WorkflowPaths';
 import { FAQ_ITEMS } from '../data/showcaseData';
+import { VERSION } from '../lib/version';
 import { formatBytes, isoDate, type IndexData, type ManifestCapture } from '../lib/indexData';
 import styles from './DocHarvestHome.module.css';
 
 const repo = 'https://github.com/RohannShetty/DocHarvest';
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const guides = [
   { path: 'outputs', title: 'Outputs', detail: 'From a Markdown page to the local search index, plus optional PDF and RAG exports.' },
   { path: 'mcp', title: 'MCP reference', detail: 'Connect an agent and give it tools to search and read your local library.' },
@@ -194,7 +197,7 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
                   <li>Keep versioned snapshots and compare changed content when a new capture succeeds.</li>
                   <li>No login, paywall or CAPTCHA bypass.</li>
                 </ul>
-                <Link href="/platforms/" className={styles.textLink}>Read the capture boundaries and supported readers</Link>
+                <StaticLink href="/platforms/" className={styles.textLink}>Read the capture boundaries and supported readers</StaticLink>
               </div>
             </div>
           </div>
@@ -209,7 +212,7 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
               <h2 id="compatibility-title">Find the right setup for your client.</h2>
               <p>Browse the configuration recipes for Codex, Kilo Code and OpenCode, plus directory entries for Pi, Claude Code and other coding clients. Installer evidence and live client verification are different things.</p>
             </div>
-            <Link className={styles.secondary} href="/compatibility/">Explore the compatibility directory</Link>
+            <StaticLink className={styles.secondary} href="/compatibility/">Explore the compatibility directory</StaticLink>
           </div>
         </section>
 
@@ -219,6 +222,21 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
               <p className={styles.label}>Captured evidence</p>
               <h2 id="sample-title">Search what DocHarvest actually wrote.</h2>
               <p>This filter searches checked-in capture samples. It does not crawl the web or send your search to a server.</p>
+            </div>
+            <div className={styles.productShots} aria-label="Verified product captures">
+              <figure>
+                <a href={basePath + '/assets/product/capture-complete.png'} aria-label="Open full-size capture workbench screenshot">
+                  <Image src={basePath + '/assets/product/capture-complete.png'} alt="DocHarvest capture workbench showing two saved synthetic pages" width={1366} height={900} unoptimized />
+                </a>
+                <figcaption><strong>Capture workbench.</strong> Completed synthetic capture with actual saved, fetched and failed counts.</figcaption>
+              </figure>
+              <figure>
+                <a href={basePath + '/assets/product/reader-source.png'} aria-label="Open full-size source-linked reader screenshot">
+                  <Image src={basePath + '/assets/product/reader-source.png'} alt="DocHarvest document reader showing source URL and stored content hash" width={1366} height={900} unoptimized />
+                </a>
+                <figcaption><strong>Source-linked reader.</strong> Inspect a saved page, its original URL and content hash.</figcaption>
+              </figure>
+              <p className={styles.shotNote}>Actual {VERSION} packaged browser companion, recorded using a synthetic loopback fixture. No private data or simulated screenshot.</p>
             </div>
             <div className={styles.evidenceStrip}>
               <div>
@@ -241,10 +259,10 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
             </div>
             <ul className={styles.guides}>
               {guides.map((guide) => <li key={guide.path} id={guide.path === 'mcp' ? 'integrations' : guide.path === 'compare' ? undefined : guide.path}>
-                <Link href={`/${guide.path}/`}>
+                <StaticLink href={`/${guide.path}/`}>
                   <strong>{guide.title}</strong>
                   <span>{guide.detail}</span>
-                </Link>
+                </StaticLink>
               </li>)}
             </ul>
             <div id="proof" className={styles.evidence}>{sample?.bytes['book.md'] != null ? <p>The Pi sample’s combined book is {formatBytes(sample.bytes['book.md'])}. File size varies with the source and capture settings.</p> : null}<a href={`${repo}/blob/master/docs/CLAIMS.md`}>How product claims are checked</a></div>

@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Use guarded public requests and bounded retries. Refuse restricted content, disallowed redirects and robots exclusions.
 - Preserve prior verified output when a refresh is incomplete. Retry a whole source using its original settings.
-- Refresh the visual identity across desktop and website. Remove outdated product screenshots.
+- Refresh the visual identity across desktop and website. Replace outdated product screenshots with verified packaged-browser evidence.
 
 ### Fixed
 - Recover valid VitePress content after empty placeholders.
@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep capture state when navigating between views. Scope cancellation and retry to the selected job.
 - Reject missing or escaped Library reader paths.
 - Preserve canonical brand asset bytes in Windows checkouts, and detect and repair line-ending drift.
+- Resolve GitHub Pages asset paths and use direct static links to avoid missing prefetch requests.
 - Isolate browser test profiles from the synthetic application home.
 
 Verification and publication remain separate. See [the claims ledger](docs/CLAIMS.md) for evidence and limits.

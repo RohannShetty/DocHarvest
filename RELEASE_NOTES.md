@@ -14,6 +14,6 @@ A broader public-content capture workflow, safer refreshes and a redesigned capt
 - Guard public requests, redirects, robots and access challenges. Retry bounded transient failures; manual retry still repeats the whole source.
 - Refresh the DocHarvest Fieldnotes identity across desktop and website. Old screenshots do not represent this app.
 
-Local installed-wheel capture passed on a controlled HTTP fixture. Windows browser and native package qualification remain pending.
+Windows installed-wheel GUI companion passed the actual capture, cancellation, retry, reader and layout acceptance journey. The standalone Windows executable passed version, help and a controlled two-page loopback capture. This evidence does not establish native interactive desktop GUI qualification.
 
 [Full changelog](CHANGELOG.md)
