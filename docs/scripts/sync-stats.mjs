@@ -191,7 +191,10 @@ function applyStats(stats) {
   // stale claim. tests/test_stats_drift.py asserts the two agree.
   const README_FILE = resolve(REPO_ROOT, 'README.md');
   const badgeAlt = `Tests: ${stats.testsPassing} passing`;
-  const badgeUrl = `https://img.shields.io/badge/tests-${stats.testsPassing}%20passing%20(${today.replace(/-/g, '--')})-f59e0b?style=flat-square&labelColor=18181b`;
+  const brand = JSON.parse(readFileSync(resolve(REPO_ROOT, 'brand', 'tokens.json'), 'utf8'));
+  const badgeColor = brand.primitives.light.match.slice(1).toLowerCase();
+  const labelColor = brand.primitives.dark['bond-2'].slice(1).toLowerCase();
+  const badgeUrl = `https://img.shields.io/badge/tests-${stats.testsPassing}%20passing%20(${today.replace(/-/g, '--')})-${badgeColor}?style=flat-square&labelColor=${labelColor}`;
   const badgeRe = /\[!\[Tests: [^\]]*\]\(https:\/\/img\.shields\.io\/badge\/tests-.*?\)\]/;
   if (existsSync(README_FILE)) {
     const readme = readFileSync(README_FILE, 'utf8');

@@ -25,7 +25,18 @@ def test_bridge_detect_invalid_url():
     assert "valid" in res["error"].lower()
 
 
+def fake_guard(monkeypatch):
+    class Guard:
+        def check(self, url): pass
+        def get(self, *args, **kwargs):
+            from types import SimpleNamespace
+            return SimpleNamespace(status_code=200)
+        def reason(self, url): return None
+    monkeypatch.setattr("docharvest.gui.bridge.guarded_session", lambda *_: Guard())
+
+
 def test_bridge_detect_mocked(monkeypatch):
+    fake_guard(monkeypatch)
     class FakeProvider:
         name = "gitbook"
         evidence = "mock evidence"
@@ -48,6 +59,7 @@ def test_bridge_detect_mocked(monkeypatch):
 
 def test_bridge_detect_discover_urls_error_is_surfaced(monkeypatch):
     """A discover_urls failure must be reported, not swallowed by `except Exception: pass`."""
+    fake_guard(monkeypatch)
     class FakeProvider:
         name = "generic"
         evidence = "mock evidence"
@@ -69,7 +81,7 @@ def test_bridge_system_info(tmp_path, monkeypatch):
     monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path))
     bridge = ApiBridge()
     info = bridge.get_system_info()
-    assert info["version"] == "11.8.0"
+    assert info["version"] == "11.9.0"
     assert info["name"] == "DocHarvest"
     assert "DocHarvest Engine" in info["engine"]
     assert info["author"] == "Rohan Shetty"

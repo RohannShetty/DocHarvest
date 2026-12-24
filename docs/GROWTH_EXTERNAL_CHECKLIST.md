@@ -4,7 +4,7 @@ This file is intentionally local and owner-run. The current implementation pass 
 
 ## Repository settings
 
-- [ ] A2 — Upload `assets/social-preview.png` in repository Settings → Social preview. The branded card now exists (drawn from `brand/tokens.json`); only the upload and the `layout.tsx` swap from `og-sheet.png` remain owner steps. Capture a screenshot or record the result.
+- [ ] A2 — Upload `assets/social-preview.png` in repository Settings → Social preview. The repository and website cards are generated from the same SVG and checked against `brand/social-preview.json`. The website already uses `docs/public/assets/og-sheet.png`; the GitHub social preview upload remains an owner step. Capture a screenshot or record the result.
 - [ ] A3 — Add the eight audit topics: `ai-agents`, `claude-code`, `cursor`, `codex`, `skills`, `llm`, `ai`, `agent-skills`.
 - [ ] A4 — Enable GitHub Discussions after confirming a moderation owner.
 

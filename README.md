@@ -4,7 +4,7 @@
 
 # DocHarvest
 
-### Turn supported public docs into context your agent can verify
+### Capture public documentation and articles for your agent or offline library
 
 **CLI + Universal Skill first.** MCP is optional when you need a live tool surface.
 
@@ -12,10 +12,10 @@
 |---:|---:|---:|
 | full OpenAlgo capture, 2026-11-13 | local output | pages/, book.md, llms.txt, llms-full.txt, PDF |
 
-[![Version: 11.8.0](https://img.shields.io/badge/version-11.8.0-3f3f46?style=flat-square&labelColor=18181b)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-71717a?style=flat-square&labelColor=18181b)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a1a1aa?style=flat-square&labelColor=18181b)](pyproject.toml)
-[![Tests: 1132 passing](https://img.shields.io/badge/tests-1132%20passing%20(2026--12--22)-f59e0b?style=flat-square&labelColor=18181b)](docs/lib/stats.ts)
+[![Version: 11.9.0](https://img.shields.io/badge/version-11.9.0-22694e?style=flat-square&labelColor=142722)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-566b63?style=flat-square&labelColor=142722)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-566b63?style=flat-square&labelColor=142722)](pyproject.toml)
+[![Tests: 1181 passing](https://img.shields.io/badge/tests-1181%20passing%20(2026--12--24)-22694e?style=flat-square&labelColor=142722)](docs/lib/stats.ts)
 
 > Reference measurement, not a guarantee: 470 pages captured from https://docs.openalgo.in in 76.4 seconds on 2026-11-13 (local output). No token-reduction multiple is claimed: a measured comparison found no reduction against the page's visible text. Reproduce the retrieval fixture with `python benchmarks/run.py`; the full method is in `docs/CLAIMS.md`.
 ```bash
@@ -23,7 +23,11 @@ pip install docharvest && docharvest capture https://docs.example.com/
 ```
 <br />
 
-<img src="assets/capture_studio.png" alt="DocHarvest Desktop GUI — Capture Studio with shadcn/ui, 60fps motion progress, radial gauge, and live terminal logs" width="920" />
+[Product media evidence](docs/MEDIA_MANIFEST.md) · [Desktop GUI guide](docs/GUI_GUIDE.md)
+
+<img src="assets/product/capture-complete.png" alt="DocHarvest 11.9.0 capture workbench showing two saved synthetic pages" width="860" />
+
+*Actual packaged browser companion, using a two-page synthetic fixture. See the [source-linked reader](assets/product/reader-source.png) and [media provenance](docs/MEDIA_MANIFEST.md).*
 
 </div>
 
@@ -31,11 +35,11 @@ pip install docharvest && docharvest capture https://docs.example.com/
 
 ## ⚡ Overview
 
-**Your coding agent doesn't read documentation — it reads web pages.** Navbars, cookie banners, search modals, and footer scripts make up **most of a raw page's bytes** before a single API fact arrives. Chunks captured without source URLs make hallucinations unfalsifiable, and per-page cloud scraping API bills spike the moment you index a real documentation portal.
+DocHarvest captures public documentation, articles and wikis into a local, searchable library. It detects known documentation platforms and uses a generic fallback for other public sites. Capture follows relevant pages on the same site. A single detected article stays a single article.
 
-**DocHarvest** (package: `docharvest`) captures supported public documentation sites into a structured local knowledge base with verifiable SHA-256 provenance:
+Check the capture report before treating a capture as complete. Each saved page retains its source URL and SHA-256 content hash.
 
-- ⚡ **One-Pass Capture**: 470 pages from a live portal in 76.4 seconds (2026-11-13), written straight into SQLite FTS5 BM25 search and the concept graph.
+- ⚡ **Historical capture measurement**: 470 pages from a live portal in 76.4 seconds (2026-11-13). See [the claims ledger](docs/CLAIMS.md) for the scope and limits of this measurement.
 - 🎯 **Noise Stripped, Provenance Kept**: Removes boilerplate DOM trees, sidebars, anchor spam and tracking wrappers, and keeps each page's source URL and SHA-256 content hash so a citation can be checked later (`docs/CLAIMS.md`).
 - 📐 **OpenSpec SDD Native**: Integrated spec-driven development harnesses and prompt commands (`opsx-*`) across 17 documented agent harness directories.
 - 🖥️ **Universal Desktop & Browser GUI**: Pywebview desktop window with a local HTTP/SSE browser fallback.
@@ -53,20 +57,20 @@ Whether you are feeding 500-page API manuals to **Cursor / Claude Code**, buildi
 # 1. Install via pip (FastMCP v2 server & bundled skill included)
 pip install docharvest
 
-# 2. Capture a complete docs site with RAG JSONL and offline PDF
+# 2. Capture a public docs site with optional RAG JSONL and PDF
 docharvest capture https://docs.openalgo.in/ --rag --pdf
 
 # 3. Equip your AI agent with the Universal DocHarvest Skill
 docharvest skill install docharvest -o .cursor/skills     # or .claude/skills, .agents/skills...
 ```
 
-No DocHarvest API key or account is required. Capture requests go to the source site; optional browser rendering may also load resources from other hosts. When the command finishes you own a `book.md`, an `llms.txt`, an `llms-full.txt`, a RAG JSONL dataset, and a printable PDF — stored locally. DocHarvest is MIT-licensed; the captured material retains its source terms. Full install paths (standalone `.exe`, uvx, optional extras) are in [Quick Start](#-quick-start).
+No DocHarvest API key or account is required. Capture requests go to the source site. Optional browser rendering requests permitted resources within the selected site. A successful project-local capture writes `pages/`, `book.md`, `llms.txt` and `llms-full.txt`. Requested JSONL and PDF exports are additional outputs. Library mode uses `docs.md` for the consolidated handbook. DocHarvest is MIT-licensed; the captured material retains its source terms. Full install paths (standalone `.exe`, uvx, optional extras) are in [Quick Start](#-quick-start).
 
 ---
 
-## 🧩 Supported Documentation Platforms (8 Real Providers)
+## 🧩 Eight dedicated providers and a generic fallback
 
-DocHarvest features dedicated, priority-ordered parsers that extract clean article content and strip headers, footers, sidebars, anchor hashes, and cookie banners:
+The eight dedicated providers use priority-ordered parsers. The generic fallback handles other public HTML. Provider registration does not guarantee every site or route will capture successfully.
 
 | Provider | Priority | Discovery Method | Clean Content Target |
 | :--- | :---: | :--- | :--- |
@@ -81,45 +85,45 @@ DocHarvest features dedicated, priority-ordered parsers that extract clean artic
 | **Generic HTML / SPA** | `0` | BFS link crawl, `llms.txt`, `sitemap.xml` | `main`, `article`, `[role="main"]`, `#content` |
 
 > [!TIP]
-> **Dynamic JavaScript SPAs**: If a site is rendered entirely client-side via JavaScript (such as `omp.sh/docs`), install the optional Playwright extra (`pip install "docharvest[render]" && playwright install chromium`) and run with `--render` to execute JavaScript before extracting markdown.
+> **JavaScript-heavy pages:** Install rendering support with `pip install "docharvest[render]" && playwright install chromium`. DocHarvest can try the optional renderer when it detects a client-rendered shell. Use `--render` to request rendering explicitly. Access and scope checks still apply.
 
 ---
 
 ## 🌟 Key Capabilities
 
-- 🤖 **Cleaned Documentation for LLMs**: Auto-detects 8 documentation frameworks, probes native `.md` endpoints, and cleans DOM trees (method and measurements in `docs/CLAIMS.md`).
+- 🤖 **Cleaned Documentation for LLMs**: Detects known documentation frameworks, probes native Markdown when supported and extracts public page content. See [the claims ledger](docs/CLAIMS.md) for the evidence and limits.
 - 📦 **Local Capture Outputs**: A successful capture writes a modular `pages/` tree with SHA-256 YAML frontmatter, a consolidated `book.md` with TOC, `llms.txt`, a full-content `llms-full.txt`, and records for the local search index.
 - 🚀 **Export Studio & Local Search**: RAG JSONL for vector databases, pure-Python PDF handbooks (`fpdf2`, zero C-dependencies), and AST markdown chunks — all indexed into embedded SQLite FTS5 BM25 search.
 - 🔌 **Native FastMCP v2 Server**: `docharvest mcp` exposes all 12 tools plus 2 resource templates and 2 prompts over stdio (the `full` profile is the default); `docharvest mcp --profile minimal` trims the schema to the core capture/retrieval path. Crash-safe atomic storage and semver snapshot diffing included.
 
-### What DocHarvest Is *Not* For
+### Capture, refresh and retry
 
-A tool that claims to do everything has earned none of your trust. Honest scope:
+Start with `docharvest capture <url>`. DocHarvest fetches the discovered pages in the selected scope. On later library captures, eligible unchanged pages can reuse verified content after HTTP revalidation.
 
-- **Not for login-walled, paywalled, or CAPTCHA-protected content.** DocHarvest is built for public technical documentation and will not bypass access controls.
-- **Not for internet-scale crawling.** Millions of arbitrary URLs is Common Crawl / Scrapy territory; this is a documentation compiler, not a search-engine crawler.
-- **Not for e-commerce or social feeds.** Product catalogs and social streams are out of scope by design.
-- **Not a cloud service.** No dashboard, no subscription, no telemetry — because nothing of yours ever leaves your machine.
+Use `docharvest capture https://docs.example.com/ --full-refresh` to bypass DocHarvest's conditional reuse. Native Markdown and rendered pages may need a fresh fetch even during incremental capture.
+
+The result records discovered, captured, failed, retained, revalidated and removed pages. Limits and access failures can produce partial results. A nonzero capture attempts to write `capture-report.json`. A zero-page failure, cancellation or report-write failure may leave no report. Inspect the warnings and actual paths.
+
+An incomplete refresh keeps an existing verified active snapshot and stores the incomplete result separately. A first partial capture is labeled partial. Retry the whole source with its original settings. Eligible transient requests retry automatically within bounded limits. Manual retry of only failed pages is not available. Explicit same-scope HTTP 404 or 410 can confirm removal; incomplete discovery cannot.
+
+### Scope and privacy
+
+- Capture public content within the relevant same-site scope. DocHarvest does not bypass login gates, paywalls, CAPTCHA or robots restrictions.
+- Access failures, rendering and discovery limits can reduce coverage. DocHarvest is not an internet-scale crawler.
+- The app and library run locally. Capture contacts source sites, and optional rendering requests permitted resources within the selected site. No DocHarvest cloud account is required.
+- Use the local application on trusted systems. Network destination checks are defense-in-depth, not a complete network sandbox. Do not expose the browser companion to the internet.
 
 ---
 
 ## 🖥️ Desktop GUI: Document Library & Management
 
-<div align="center">
-  <img src="assets/document_library.png" alt="DocHarvest Desktop GUI — Document Library with search, rename, open folder, and multi-format exports" width="920" />
-</div>
+See the [GUI guide](docs/GUI_GUIDE.md) and [current product media status](docs/MEDIA_MANIFEST.md).
 
-The desktop application includes a dedicated **Document Library** for managing all harvested technical docs:
-- **Instant Search**: Real-time filtering across downloaded portals.
-- **In-App Renaming**: Organize project labels without breaking file paths.
-- **1-Click Export Studio**: Export selected docsets to Markdown, Vector JSONL, or PDF handbooks directly from the GUI.
-- **Direct Finder/Explorer Integration**: Open raw markdown source folders with a single click.
+The desktop application includes a capture-first workbench, batch queue, searchable Library, reader, diagnostics and exports. Active capture jobs remain available while you move between views. Review the saved output and report from the actual job.
 
-### Reliable capture and local preferences
+Use **Check source** for preflight information. Open **Advanced pipeline studio** for limits, scope, output destination and other settings. Cancellation asks the worker to stop; it does not forcibly terminate a thread. Retry a source with its original settings when a result is incomplete.
 
-Queue documentation URLs in **Capture Studio → Batch → Run Batch**. Captures run sequentially with your selected options; failed starts are reported rather than counted as successes. Cancellation waits for the worker to finish, and a stalled batch keeps the worker busy until it actually stops. **Force Reset does not terminate a Python thread** or release a live worker's locks.
-
-Open **Preferences** (`Ctrl+8`, outside form fields) to inspect merged configuration, review presets, and save capture settings to the global or project TOML file. Project settings override global settings. Capture Studio retains its own per-run controls; saved preferences do not automatically populate them.
+Open **Preferences** to view merged settings and save global or project values. Choose **Use saved defaults** in the workbench to apply them to a new job. Saved changes do not alter an active capture.
 
 ```bash
 docharvest gui                   # native desktop window

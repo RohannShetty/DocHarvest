@@ -32,20 +32,20 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     title: `Welcome to DocHarvest v${APP_VERSION}`,
-    subtitle: "Turn Any Documentation Site into LLM-Ready Markdown & Vector Context",
-    description: "DocHarvest is a local-first documentation harvester, AI context compiler, and FastMCP server. It cleans up to 89% of token-wasting navigation boilerplate and outputs structured knowledge corpora.",
+    subtitle: "Capture supported public docs as source-linked Markdown",
+    description: "DocHarvest is a local-first documentation harvester, AI context compiler, and FastMCP server. It removes common page boilerplate and writes structured local documentation with source provenance.",
     icon: Sparkles,
     badge: `v${APP_VERSION} Architecture`,
     tips: [
-      "100% local, zero telemetry, zero cloud fees",
-      "8 dedicated documentation platform providers",
+      "Library files stay local; source sites receive capture requests",
+      "Dedicated provider detection plus a generic reader",
       "Process-safe atomic storage and version diffing"
     ]
   },
   {
-    title: "⚡ Capture Studio & SPA Rendering",
-    subtitle: "Automated Platform Sniffing with Headless Playwright Fallback",
-    description: "Paste any documentation URL. DocHarvest auto-detects GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe, and ReadTheDocs. For client-rendered SPAs, toggle Headless Rendering to execute JS before capture.",
+    title: "Capture workbench & optional browser rendering",
+    subtitle: "Check source and select a capture budget",
+    description: "Paste a public documentation URL. DocHarvest auto-detects GitBook, Mintlify, Docusaurus, Nextra, VitePress, MkDocs, ReadMe, and ReadTheDocs. For client-rendered SPAs, enable Browser rendering if its optional runtime is installed.",
     icon: Download,
     badge: "Smart Discovery",
     tips: [
@@ -85,7 +85,7 @@ const TOUR_STEPS: TourStep[] = [
     icon: Cpu,
     badge: "MCP v2 Protocol",
     tips: [
-      "Run 'docharvest mcp' to connect any AI IDE",
+      "Run 'docharvest mcp' and configure a supported client",
       "Compatible with both mcp<2 and mcp>=2 runtimes",
       "Semantic graph querying prevents context window overflow"
     ]
@@ -93,7 +93,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     title: "⌨️ Command Palette & Shortcuts",
     subtitle: "Speed Up Workflows with Keyboard Navigation",
-    description: "Press Ctrl+K (or Cmd+K on Mac) anywhere in the application to jump between studios, search downloaded docs, start crawls, and switch light/dark themes instantly.",
+    description: "Press Ctrl+K (or Cmd+K on Mac) anywhere in the application to jump between studios, find saved docs and switch light/dark themes.",
     icon: Command,
     badge: "Pro Productivity",
     tips: [

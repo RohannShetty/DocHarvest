@@ -1,5 +1,7 @@
 # DocHarvest Website Redesign Plan
 
+> **Historical plan:** The status and requirements below describe an earlier redesign. Do not treat them as current instructions. See [README](../README.md) and [current release notes](../RELEASE_NOTES.md) for verified current behavior.
+
 Status: approved for implementation in the next session.
 
 Repository: `D:\gd-new\docs`

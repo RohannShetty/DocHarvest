@@ -89,7 +89,7 @@ const COMPARISON_ROWS = [
   },
   {
     axis: 'Auth / anti-bot gates',
-    docharvest: 'Public docs only — never bypasses logins, paywalls, or CAPTCHAs.',
+    docharvest: 'Public content only — never bypasses logins, paywalls, or CAPTCHAs.',
     cloud: 'Often marketed as anti-bot proxy infrastructure.',
     crawler: 'Varies by configuration.',
   },
@@ -112,7 +112,7 @@ export default function ComparePage() {
           <p className="mt-4 max-w-[55ch] text-xl font-semibold text-ink">Start with the work you need done, then compare options side by side.</p>
           <p className="sheet-body mt-5 max-w-[64ch] text-lg">
             Cloud reader APIs can handle broader web extraction; pricing and limits vary by vendor.
-            DocHarvest solves one narrower job locally: turning public technical documentation portals
+            DocHarvest solves one narrower job locally: turning supported public documentation and web content
             into versioned, searchable Markdown corpora your coding agents can read over stdio.
           </p>
 
@@ -184,8 +184,8 @@ export default function ComparePage() {
                 Reproducible via <code className="bg-bond px-1 py-0.5 font-mono text-[0.85em] text-ink">{RETRIEVAL_BENCHMARK.command}</code>.
               </p>
               <ul className="sheet-body mt-4 list-disc space-y-2 pl-5 text-sm">
-                <li>Built for public technical documentation you are permitted to read and mirror locally. Capture success varies by site.</li>
-                <li>Capture requests source URLs; optional browser rendering may contact linked third-party resources.</li>
+                <li>Built for public documentation, wikis, articles, and knowledge sites you are permitted to read and keep locally. Capture success varies by site.</li>
+                <li>Capture requests source URLs; optional browser rendering may fetch permitted resources on the selected site.</li>
                 <li>Never bypasses logins, paywalls, rate limits, or CAPTCHAs.</li>
                 <li>Not intended for internet-scale crawling across millions of arbitrary URLs.</li>
               </ul>

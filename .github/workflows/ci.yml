@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -17,10 +20,14 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        fetch-depth: 0
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: ${{ matrix.python-version }}
         cache: 'pip'
@@ -47,9 +54,12 @@ jobs:
   gui:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: "22"
         cache: npm
@@ -73,6 +83,7 @@ jobs:
         node --experimental-strip-types --test
         src/lib/__tests__/batch.test.mts
         src/lib/__tests__/flow.test.mjs
+        src/lib/__tests__/capture-job.test.mts
         src/views/CaptureStudio/__tests__/streaming.test.mts
 
     - name: Build the desktop GUI
@@ -85,9 +96,12 @@ jobs:
   showcase:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: "22"
         cache: npm
@@ -120,9 +134,12 @@ jobs:
   brand-tokens:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: "20"
 
@@ -131,3 +148,179 @@ jobs:
 
     - name: Drawn brand assets are current
       run: node scripts/build-brand-kit.mjs --check
+
+  # Browser acceptance uses the exact built wheel and a deterministic local
+  # fixture. The screenshots are evidence from the browser companion, not the
+  # native desktop window. Do not substitute image generation for this step.
+  browser-acceptance:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      DH_EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: |
+          frontend/package-lock.json
+          docs/package-lock.json
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.12"
+    - name: Build local desktop bundle
+      working-directory: frontend
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Build static website
+      working-directory: docs
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Verify installed Edge and build the candidate wheel
+      shell: pwsh
+      run: |
+        $actualSource = (git rev-parse HEAD).Trim()
+        if ($actualSource -ne $env:DH_EXPECTED_SOURCE) { throw 'Checkout does not match the exact requested candidate source.' }
+        $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+        if (-not (Test-Path $edge)) { $edge = Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe' }
+        if (-not (Test-Path $edge)) { throw 'Expected installed Edge executable was not found.' }
+        $signature = Get-AuthenticodeSignature -LiteralPath $edge
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Edge signature verification failed.' }
+        $wheelDir = Join-Path $env:RUNNER_TEMP 'doch-wheel'
+        python -m pip wheel . --no-deps -w $wheelDir
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $wheels = @(Get-ChildItem -LiteralPath $wheelDir -Filter 'docharvest-*.whl')
+        if ($wheels.Count -ne 1) { throw 'Expected exactly one candidate wheel.' }
+        $wheel = $wheels[0]
+        python -m pip install $wheel.FullName 'playwright==1.62.0'
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pip install --force-reinstall --no-deps $wheel.FullName
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pip check
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $receiptDir = Join-Path $env:RUNNER_TEMP 'doch-browser-receipt'
+        New-Item -ItemType Directory -Path $receiptDir | Out-Null
+        $packageInfo = python -c "import docharvest, json, importlib.metadata; print(json.dumps(dict(version=docharvest.__version__, import_path=docharvest.__file__, playwright=importlib.metadata.version('playwright'))))"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $installedPackage = $packageInfo | ConvertFrom-Json
+        $expectedVersion = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($installedPackage.version -ne $expectedVersion -or $installedPackage.playwright -ne '1.62.0') { throw 'Installed package version mismatch.' }
+        $repositoryPath = [IO.Path]::GetFullPath((Get-Location).Path).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $importPath = [IO.Path]::GetFullPath($installedPackage.import_path)
+        if ($importPath.StartsWith($repositoryPath, [StringComparison]::OrdinalIgnoreCase)) { throw 'Package import resolved to the source checkout.' }
+        [ordered]@{
+          source_commit = $actualSource
+          event_commit = $env:GITHUB_SHA
+          requested_commit = $env:DH_EXPECTED_SOURCE
+          installed_package = $installedPackage
+          wheel = $wheel.Name
+          wheel_sha256 = (Get-FileHash -LiteralPath $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          fixture_sha256 = (Get-FileHash -LiteralPath 'scripts/gui_browser_smoke.py' -Algorithm SHA256).Hash.ToLowerInvariant()
+          website_smoke_sha256 = (Get-FileHash -LiteralPath 'docs/scripts/smoke-website.py' -Algorithm SHA256).Hash.ToLowerInvariant()
+          edge_path = $edge
+          edge_sha256 = (Get-FileHash -LiteralPath $edge -Algorithm SHA256).Hash.ToLowerInvariant()
+          capture_mode = 'packaged-browser'
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $receiptDir 'source.json')
+    - name: Exercise installed wheel browser companion
+      shell: pwsh
+      run: |
+        python scripts/gui_browser_smoke.py --channel msedge --screenshots (Join-Path $env:RUNNER_TEMP 'doch-gui-browser')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - name: Exercise static website in Edge
+      shell: pwsh
+      run: |
+        python docs/scripts/smoke-website.py --base-path /DocHarvest --channel msedge --output (Join-Path $env:RUNNER_TEMP 'doch-website-browser')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - name: Verify browser evidence output
+      shell: pwsh
+      run: |
+        $guiDir = Join-Path $env:RUNNER_TEMP 'doch-gui-browser'
+        foreach ($name in @('capture-running.png','capture-complete.png','capture-partial.png','reader-source.png','library.png','workbench-360.png','workbench-768.png','workbench-1366.png')) {
+          if (-not (Test-Path -LiteralPath (Join-Path $guiDir $name))) { throw "Missing actual GUI evidence: $name" }
+        }
+        $siteReceipt = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'doch-website-browser/receipt.json') | ConvertFrom-Json
+        if ($siteReceipt.status -ne 'passed') { throw 'Static website smoke receipt is not passed.' }
+        $sourceReceipt = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'doch-browser-receipt/source.json') | ConvertFrom-Json
+        if ($sourceReceipt.source_commit -ne $env:DH_EXPECTED_SOURCE) { throw 'Browser evidence source mismatch.' }
+        $testedWheel = Join-Path (Join-Path $env:RUNNER_TEMP 'doch-wheel') $sourceReceipt.wheel
+        if ((Get-FileHash -LiteralPath $testedWheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sourceReceipt.wheel_sha256) { throw 'Wheel evidence hash mismatch.' }
+    - name: Preserve synthetic browser evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: docHarvest-browser-acceptance
+        path: |
+          ${{ runner.temp }}/doch-wheel/
+          ${{ runner.temp }}/doch-browser-receipt/
+          ${{ runner.temp }}/doch-gui-browser/
+          ${{ runner.temp }}/doch-website-browser/
+        if-no-files-found: ignore
+        retention-days: 7
+
+
+  # Qualify the Windows onefile binary without invoking any release workflow.
+  native-windows-binary:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      DH_EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        persist-credentials: false
+    - name: Verify exact PR source
+      shell: pwsh
+      run: |
+        if ((git rev-parse HEAD).Trim() -ne $env:DH_EXPECTED_SOURCE) { throw 'Wrong candidate source.' }
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: "20"
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - name: Build desktop bundle
+      working-directory: frontend
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        npm run build
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.12"
+    - name: Install production package and native build tools
+      run: |
+        python -m pip install .
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pip install "pyinstaller==6.22.3" "pyinstaller-hooks-contrib==2026.11"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pip check
+    - name: Build console onefile executable
+      env:
+        DOCHARVEST_SKIP_FRONTEND_BUILD: "1"
+      run: python build_exe.py
+    - name: Exercise exact Windows binary against local fixture
+      shell: pwsh
+      run: |
+        python scripts/native_windows_smoke.py --exe dist/docharvest.exe --source $env:DH_EXPECTED_SOURCE --receipt (Join-Path $env:RUNNER_TEMP 'doch-native-binary/receipt.json')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - name: Preserve qualified candidate binary and receipt
+      if: success()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: docHarvest-native-windows-candidate
+        path: |
+          dist/docharvest.exe
+          ${{ runner.temp }}/doch-native-binary/receipt.json
+        if-no-files-found: error
+        retention-days: 7

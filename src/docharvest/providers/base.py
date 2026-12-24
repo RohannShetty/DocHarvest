@@ -240,7 +240,11 @@ class Provider(ABC):
                     text = decode_response(resp)
                     ctype = resp.headers.get("Content-Type", "")
                     if not looks_like_html(text, ctype):
-                        return self.clean_probe_markdown(text)
+                        markdown = self.clean_probe_markdown(text)
+                        # Empty native exports should not mask readable HTML.
+                        # Nonempty exports retain priority, even if short.
+                        if markdown.strip():
+                            return markdown
             except Exception:
                 pass
 
@@ -260,22 +264,57 @@ class Provider(ABC):
 
     @classmethod
     def _extract_md_from_html(cls, html: str) -> str:
-        """Convert HTML to markdown using the class's declarative selectors."""
+        """Choose a usable content root, then convert the cleaned DOM.
+
+        A theme can emit an empty document placeholder before its actual page
+        content. Prefer the first substantive match in selector order, not just
+        the first element. Keep short semantic content if no stronger semantic
+        candidate exists; the caller still owns the configured minimum length.
+        """
+        from docharvest.utils.config import CAPTURE_DEFAULTS
+
         soup = BeautifulSoup(html, "html.parser")
         for tag in soup.find_all(list(cls.CHROME_TAGS)):
             tag.decompose()
-        for selector in cls.EXTRA_CHROME_SELECTORS:
+        # Explicit ARIA navigation is chrome even when a theme uses a div.
+        for selector in ('[role~="navigation"]', *cls.EXTRA_CHROME_SELECTORS):
             for el in soup.select(selector):
                 el.decompose()
 
-        main = None
+        # This is a preference among candidates, not an acceptance threshold.
+        preference_chars = CAPTURE_DEFAULTS["min_content_chars"]
+        short_content: str | None = None
+        seen: set[int] = set()
         for selector in cls.CONTENT_SELECTORS:
-            main = soup.select_one(selector)
-            if main is not None:
-                break
-        body = str(main) if main is not None else html
-        markdown = md(body, heading_style="ATX")
-        return cls._clean_markdown(markdown)
+            for node in soup.select(selector):
+                key = id(node)
+                if key in seen:
+                    continue
+                seen.add(key)
+
+                # Do not let a large body full of unrelated context displace a
+                # legitimate short semantic page.
+                if node.name == "body" and short_content is not None:
+                    return short_content
+
+                markdown = cls._clean_markdown(md(str(node), heading_style="ATX"))
+                if not markdown:
+                    continue
+                if short_content is None:
+                    short_content = markdown
+                # Measure visible text as well as Markdown: long link targets or
+                # markup alone do not make a placeholder substantive.
+                if (len(node.get_text(" ", strip=True)) >= preference_chars
+                        and len(markdown) >= preference_chars):
+                    return markdown
+
+        if short_content is not None:
+            return short_content
+        if soup.body is not None:
+            return ""
+        # HTML fragments may lack every content selector. Never fall back to
+        # the original HTML: that would reintroduce the chrome we just removed.
+        return cls._clean_markdown(md(str(soup), heading_style="ATX"))
 
     @classmethod
     def _clean_markdown(cls, text: str) -> str:

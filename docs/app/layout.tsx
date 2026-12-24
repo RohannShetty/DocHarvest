@@ -43,7 +43,7 @@ const jsonLd = {
       releaseNotes: `https://github.com/RohannShetty/DocHarvest/releases/tag/v${VERSION}`,
       downloadUrl: "https://github.com/RohannShetty/DocHarvest/releases",
       description:
-        "Capture supported public documentation into local Markdown and searchable files with optional JSONL and PDF exports. MIT-licensed; connect an agent over local MCP.",
+        "Capture supported public documentation and web content into local Markdown and searchable files with optional JSONL and PDF exports. MIT-licensed; connect an agent over local MCP.",
       license: "https://opensource.org/licenses/MIT",
       author: {
         "@type": "Person",
@@ -70,17 +70,17 @@ const jsonLd = {
       "@type": "WebSite",
       name: "DocHarvest Documentation Compiler",
       url: SITE_ORIGIN,
-      description: "Compile web documentation into clean LLM context, RAG datasets, and FastMCP tools.",
+      description: "Compile public documentation and supported web content into local Markdown, RAG datasets, and FastMCP tools.",
     },
   ],
 };
 
-/** DOC HARVEST FIELD GUIDE — align browser chrome to the light and dark sheet surfaces. */
+/** DOCHARVEST FIELDNOTES — align browser chrome to the light and dark sheet surfaces. */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   colorScheme: "light",
-  themeColor: "#F7F2E7",
+  themeColor: "#F6F5EF",
 };
 
 export const metadata: Metadata = {
@@ -89,7 +89,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
   title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
   description:
-    "Capture supported public documentation into local Markdown and searchable files. Optional JSONL and PDF exports; connect an agent over local MCP.",
+    "Capture supported public documentation and web content into local Markdown and searchable files. Optional JSONL and PDF exports; connect an agent over local MCP.",
   alternates: {
     canonical: CANONICAL_URL,
     // The product's own manifest, advertised to agents and crawlers through
@@ -102,7 +102,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
     description:
-      "Capture supported public documentation into local Markdown and searchable files. Optional JSONL and PDF exports; free and open source.",
+      "Capture supported public documentation and web content into local Markdown and searchable files. Optional JSONL and PDF exports; free and open source.",
     url: CANONICAL_URL,
     siteName: "DocHarvest",
     type: "website",
@@ -119,7 +119,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "DocHarvest — Documentation Compiler for LLMs, RAG & MCP",
     description:
-      "Local Markdown and searchable documentation, with optional JSONL and PDF exports and a local MCP server.",
+      "Local Markdown and searchable public web content, with optional JSONL and PDF exports and a local MCP server.",
     creator: "@rohan__shetty",
     // Same card as Open Graph. These used to point at different files with
     // different aspect ratios, so a link previewed differently on X than on
@@ -143,7 +143,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${archivo.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${archivo.variable} ${geistMono.variable} h-full antialiased light`}
       suppressHydrationWarning
     >
       <head>
@@ -157,11 +157,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               try {
                 var saved = localStorage.getItem('theme');
                 if (saved === 'dark') {
-                  document.documentElement.classList.add('dark');
+                  document.documentElement.classList.replace('light', 'dark');
                   var scheme = document.querySelector('meta[name="color-scheme"]');
                   if (scheme) scheme.setAttribute('content', 'dark');
                   var color = document.querySelector('meta[name="theme-color"]');
-                  if (color) color.setAttribute('content', '#101A2B');
+                  if (color) color.setAttribute('content', '#0D1C19');
                 }
               } catch (e) {}
             `,

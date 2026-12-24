@@ -305,7 +305,7 @@ def test_wizard_cancel_capture_signals_cancel_check_event():
             wizard = app.surface("wizard")
             await detect_url(pilot, wizard)
             await start_capture_via_keyboard(pilot, wizard)
-            assert started.wait(timeout=3.0)
+            assert await wait_until(pilot, started.is_set, timeout=3.0)
             assert len(seen_checks) == 1
             cancel_check = seen_checks[0]
             assert callable(cancel_check)

@@ -177,3 +177,23 @@ def test_conditional_session_pops_consumed_responses_and_is_thread_safe(tmp_path
 
     assert cs.fetched == len(urls)
     assert cs._responses == {}
+
+
+def test_facade_default_incremental_and_explicit_full_refresh(fixture_server, tmp_path, monkeypatch):
+    from docharvest.api import CaptureOptions, capture
+    monkeypatch.setenv("DOCHARVEST_HOME", str(tmp_path / "library"))
+    monkeypatch.delenv("DOCHARVEST_CHANGED_ONLY", raising=False)
+    url = fixture_server.url("/reval/")
+    opts = CaptureOptions(output_mode="library", path_scope=("/reval/",), workers=1)
+    first = capture(url, opts)
+    assert first.pages_captured == 3 and not first.partial
+    before = fixture_server.not_modified
+    second = capture(url, opts)
+    assert second.pages_revalidated == 3
+    assert fixture_server.not_modified - before == 3
+    before = fixture_server.not_modified
+    full = capture(url, CaptureOptions(output_mode="library", path_scope=("/reval/",), workers=1, full_refresh=True))
+    assert full.pages_captured == 3 and full.pages_revalidated == 0
+    assert fixture_server.not_modified == before
+    fourth = capture(url, opts)
+    assert fourth.pages_revalidated == 3

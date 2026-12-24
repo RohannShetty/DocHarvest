@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [11.9.0] - 2026-12-24
+
+### Added
+- Capture public documentation, articles and wikis within a relevant same-site scope.
+- Record discovered, captured, failed, retained, revalidated and removed pages in capture results and reports.
+- Revalidate eligible unchanged library pages. Use `--full-refresh` to bypass DocHarvest conditional reuse.
+- Capture workbench with single-source and batch jobs, process-session history and a document reader.
+
+### Changed
+- Use guarded public requests and bounded retries. Refuse restricted content, disallowed redirects and robots exclusions.
+- Preserve prior verified output when a refresh is incomplete. Retry a whole source using its original settings.
+- Refresh the visual identity across desktop and website. Replace outdated product screenshots with verified packaged-browser evidence.
+
+### Fixed
+- Recover valid VitePress content after empty placeholders.
+- Preserve Nextra content when a CSS class references the navbar height.
+- Read MkDocs Material landing pages with multiple content sections.
+- Keep capture state when navigating between views. Scope cancellation and retry to the selected job.
+- Reject missing or escaped Library reader paths.
+- Preserve canonical brand asset bytes in Windows checkouts, and detect and repair line-ending drift.
+- Resolve GitHub Pages asset paths and use direct static links to avoid missing prefetch requests.
+- Isolate browser test profiles from the synthetic application home.
+
+All 13 review CI checks passed. See [the claims ledger](docs/CLAIMS.md) for evidence and limits.
+
 ## [11.8.0] - 2026-12-22
 
 A local-first compatibility and documentation release with safer client setup
@@ -1166,7 +1191,7 @@ Version 9.0 Beta introduces a complete frontend rewrite powered by **React 18 + 
 
 Version 8.0 transforms **GitBook Downloader** from a command-line utility into a modern **Windows Desktop GUI Software Application** powered by Edge WebView2 (`pywebview`), featuring 60fps motion animations, a glowing radial progress gauge, live crawl streaming logs, in-app Markdown reader, instant full-text search studio, snapshot diff visualizer, and standalone single-file executable distribution.
 
-![GitBook Downloader v8 Capture Studio](assets/capture_studio.png)
+[Historical GitBook Downloader v8 Capture Studio image](https://github.com/RohannShetty/DocHarvest/blob/a053dc02160e4c4ae2a3018cd5a1b6632d6c341b/assets/capture_studio.png)
 
 ### Added
 

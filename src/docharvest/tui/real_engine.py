@@ -117,6 +117,7 @@ class RealEngine:
             timeout=options.timeout,
             render=options.render,
             cancel_check=options.cancel_check,
+            full_refresh=options.full_refresh,
         )
         state = {"done": 0, "total": 0}
 
@@ -153,6 +154,15 @@ class RealEngine:
             book_file=result.book_file,
             manifest_file=result.manifest_file,
             version_id=result.version_id,
+            discovered=result.discovered,
+            pages_failed=result.pages_failed,
+            failed_urls=result.failed_urls,
+            pages_revalidated=result.pages_revalidated,
+            pages_retained=result.pages_retained,
+            removed_urls=result.removed_urls,
+            partial=result.partial,
+            report_path=result.report_path,
+            partial_path=result.partial_path,
         )
 
     def detect(self, url: str) -> Detection:
@@ -165,11 +175,17 @@ class RealEngine:
         except Exception:  # noqa: BLE001 — detection is best-effort UI sugar
             return Detection(provider="generic")
         try:
-            session = requests.Session()
-            provider = detect_provider(url, session)
-            return Detection(provider=getattr(provider, "name", "") or "generic")
-        except Exception:  # noqa: BLE001 — network hiccups must not crash the TUI
-            return Detection(provider="generic")
+            from docharvest.utils.crawl_policy import guarded_session
+            with requests.Session() as transport:
+                session = guarded_session(url, transport)
+                session.check(url)
+                provider = detect_provider(url, session)
+                reason = session.reason(url)
+                if reason:
+                    return Detection(provider="unavailable", evidence=reason)
+                return Detection(provider=getattr(provider, "name", "") or "generic")
+        except Exception as exc:  # noqa: BLE001 — network hiccups must not crash the TUI
+            return Detection(provider="unavailable", evidence=str(exc))
 
     def list_library(self) -> list[LibraryEntry]:
         storage = _storage_manager()

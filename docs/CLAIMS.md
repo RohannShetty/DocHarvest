@@ -11,6 +11,29 @@ Reproduce with the repo virtualenv (`.venv/Scripts/python.exe`) and
 `~/.docharvest` is not writable in this sandbox. The demo library only affects where files
 land, never the product behaviour.
 
+## 11.9.0 verification
+
+These checks record the reviewed implementation lanes, integrated source regression, and actual qualifying runs. The [final review CI #94](https://github.com/RohannShetty/DocHarvest/actions/runs/51646850575) passed all 13 jobs. Its qualified source was 143995adea98854806adf1d499ea3e4e2b3f618a. The tag-built release executable has its own smoke and staged-byte verification.
+
+| Claim | Evidence and limit |
+|---|---|
+| Public same-site capture and fallback | Provider lane: 142 focused tests passed. FMHY, Nextra and MkDocs content recovered in bounded response replay. Site access and discovery limits can produce incomplete results. |
+| Full first capture and conditional refresh | Controlled HTTP fixture: first capture three pages, next three HTTP 304 responses, full refresh zero 304s, later reuse three 304s. Native Markdown or rendered pages may require fresh fetches. |
+| Partial output and removal | An incomplete refresh preserves prior verified active output and records actual result paths and counts. Explicit same-scope 404/410 can confirm removal; incomplete discovery cannot. |
+| Public network controls | Same-site and robots checks, guarded redirects and no ambient credentials. DNS and browser checks are defense-in-depth, not a complete network sandbox. Eligible transient requests retry within limits. Manual retry repeats the whole source. |
+| Capture workbench and reader | GUI lane: 76 targeted Python tests, 38 frontend tests, typecheck, lint with zero errors, production build. Installed-wheel Windows GUI companion completed the actual capture, cancellation, reload, retry, reader, layout and theme checks in CI #94. |
+| Integrated source regression | 1,181 Python tests passed, 6 skipped, 78.15% coverage (70% required). Desktop typecheck and production build passed. Website typecheck, lint, 84 tests and 14-page static build passed. |
+| Local wheel | Built and installed 11.9.0 in an isolated environment. Package bytes match the tracked 48 desktop web files. A real two-page loopback HTTP capture produced the report and consolidated Markdown. Windows installed-wheel browser companion passed its GUI journey; Windows onefile CLI also passed version/help and a real two-page synthetic capture in CI #94. Native interactive desktop GUI qualification is not claimed. |
+| Cross-platform asset integrity | A Windows-style Git checkout preserves generated brand SVG bytes as LF. The regression verifies that CRLF drift is detected and repaired. Actual Windows and Linux Python matrices passed in CI #94. Browser qualification is recorded separately. |
+| Website base path | GitHub Pages export under /DocHarvest: all 389 local HTML references across nine public routes resolve to existing static files or directories. Plain internal links avoid unavailable RSC prefetch requests. Actual hosted Edge smoke passed all 27 page-width checks under /DocHarvest with zero HTTP errors in CI #94. |
+| Current product screenshots | Two unchanged PNGs from successful packaged Windows GUI companion acceptance in [CI #93](https://github.com/RohannShetty/DocHarvest/actions/runs/51645296746), manifest records source, fixture and wheel hashes. |
+
+The final integrated source, installed package, browser and media results are separate release gates. Older benchmark values are historical.
+
+## Historical evidence through v11.8.0
+
+The sections below record earlier releases and dated measurements. They do not qualify the current candidate.
+
 ## 1. Identity and install
 
 | Claim | Verified by | Result | Date |
@@ -210,11 +233,12 @@ writing to `~/.docharvest`.
    `mintlify.com/docs`, `nextra.site/docs`, `squidfunk.github.io/mkdocs-material/`, etc.)
    and all 8 `approach` strings accurately reflect `src/docharvest/providers/*.py`
    (verified by `docs/components/__tests__/agent-showcase.test.tsx`).
-7. **Showcase crawler visibility, Hero specimen & walkthrough screenshots — RESOLVED (WP-C1/C2):**
+7. **Historical showcase visibility (WP-C1/C2; not current visual evidence):**
    `Hero.tsx` passes all 251 `indexData.rows` (no `.slice(0, 14)`); `WorkflowPaths.tsx` and
    `Connectivity.tsx` keep all tab panels in static HTML (`hidden={!selected}`);
-   `ProductWalkthrough.tsx` renders committed `capture_studio.png` and `document_library.png`
-   without the sandbox apology; static subpages `/mcp/`, `/platforms/`, `/outputs/`, `/compare/`
+   older screenshots were used at that historical point. Current product media is governed by
+   `docs/MEDIA_MANIFEST.md` and the screenshot integrity test; unavailable means no current
+   product screenshots. Static subpages `/mcp/`, `/platforms/`, `/outputs/`, `/compare/`
    and `llms-full.txt` are published and included in `docs/app/sitemap.ts`.
 8. **`docs/data/benchmark.ts` date (`2026-10-27`) — OPEN (non-blocking):** Predates the
    2026-11-13 OpenAlgo capture measurement, though the underlying fixture (`fixture-v1`,

@@ -7,7 +7,7 @@ from pathlib import Path
 
 def test_package_import():
     import docharvest
-    assert docharvest.__version__ == "11.8.0"
+    assert docharvest.__version__ == "11.9.0"
     assert docharvest.StorageManager is not None
 
 

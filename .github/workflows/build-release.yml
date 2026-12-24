@@ -58,7 +58,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install .
-          pip install pyinstaller
+
+      - name: Install PyInstaller (non-Windows)
+        if: runner.os != 'Windows'
+        run: python -m pip install pyinstaller
+
+      - name: Install qualified Windows PyInstaller
+        if: runner.os == 'Windows'
+        run: python -m pip install pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11
 
       # Single source of truth for the PyInstaller spec: build_exe.py.
       # The workflow deliberately contains no PyInstaller flags of its own.
@@ -67,25 +74,52 @@ jobs:
           DOCHARVEST_SKIP_FRONTEND_BUILD: '1'
         run: python build_exe.py
 
+      - name: Smoke the exact Windows release executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $source = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $receipt = Join-Path $env:RUNNER_TEMP 'doch-release-native/receipt.json'
+          python scripts/native_windows_smoke.py --exe dist/docharvest.exe --source $source --receipt $receipt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content $receipt
+
       - name: Stage per-OS artifact
         shell: python
         env:
           OS_TAG: ${{ matrix.artifact_os }}
         run: |
-          import glob, os, shutil
+          import glob, hashlib, json, os, shutil
+          from pathlib import Path
 
           os_tag = os.environ["OS_TAG"]
           dist_files = os.listdir("dist")
           print(f"Files in dist/: {dist_files}")
 
           for name in ["docharvest"]:
-            matches = glob.glob(f"dist/{name}*")
-            if matches:
-              src = matches[0]
-              ext = os.path.splitext(src)[1]
-              dest = f"{name}-{os_tag}{ext}"
+            if os_tag == "windows-latest":
+              src = "dist/docharvest.exe"
+              dest = "docharvest-windows-latest.exe"
+              receipt = json.loads(
+                (Path(os.environ["RUNNER_TEMP"]) / "doch-release-native/receipt.json").read_text(encoding="utf-8")
+              )
+              if receipt["status"] != "passed":
+                raise RuntimeError("Windows native smoke receipt did not pass")
               shutil.copyfile(src, dest)
-              print(f"Staged {src} -> {dest}")
+              with open(dest, "rb") as executable:
+                digest = hashlib.file_digest(executable, "sha256").hexdigest()
+              if digest != receipt["exe_sha256"]:
+                raise RuntimeError("Staged Windows binary differs from the smoked binary")
+              print(f"Staged {src} -> {dest} (smoke SHA256 {digest})")
+            else:
+              matches = glob.glob(f"dist/{name}*")
+              if matches:
+                src = matches[0]
+                ext = os.path.splitext(src)[1]
+                dest = f"{name}-{os_tag}{ext}"
+                shutil.copyfile(src, dest)
+                print(f"Staged {src} -> {dest}")
 
       - name: Upload Binary Artifact
         uses: actions/upload-artifact@v4

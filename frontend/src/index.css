@@ -20,7 +20,7 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
-    user-select: none;
+    user-select: text;
   }
   /* Numbers in a capture tool are data: keep them from dancing as they tick. */
   .font-mono {
@@ -140,3 +140,13 @@
     transform: none;
   }
 }
+
+/* Fieldnotes workspace: comfortable reading, visible focus and restrained
+   motion. Brand colors remain generated in styles/brand-tokens.css. */
+button, a[role="button"] { user-select: none; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
+select:focus-visible, summary:focus-visible, [role="tab"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.sheet-panel, .sheet-card { border-radius: 8px; }

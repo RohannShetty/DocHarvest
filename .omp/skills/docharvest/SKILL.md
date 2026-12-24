@@ -1,6 +1,6 @@
 ---
 name: docharvest
-description: "Harvest documentation sites into local, searchable, LLM-ready markdown through the DocHarvest (docharvest) MCP server. Harness-neutral: the server speaks standard MCP over stdio, so any MCP-capable agent harness — Cursor, Claude Code/Desktop, VS Code, Windsurf, OpenCode, Codex, Oh My Pi — can load this skill, with the `docharvest` CLI as the fallback when the server is not connected. Use when the user asks to download, crawl, or refresh a documentation site; to search, read, or quote docs that must come from the local library instead of the web; to diff or changelog doc versions; or to export docs to markdown, RAG JSONL, llms.txt, or PDF."
+description: "Capture public documentation, articles and wikis into local, searchable, LLM-ready markdown through the DocHarvest (docharvest) MCP server. Harness-neutral: the server speaks standard MCP over stdio, so any MCP-capable agent harness — Cursor, Claude Code/Desktop, VS Code, Windsurf, OpenCode, Codex, Oh My Pi — can load this skill, with the `docharvest` CLI as the fallback when the server is not connected. Use when the user asks to download, crawl, or refresh a documentation site; to search, read, or quote docs that must come from the local library instead of the web; to diff or changelog doc versions; or to export docs to markdown, RAG JSONL, llms.txt, or PDF."
 metadata:
   argument-hint: "[doc-url | search query]"
 ---
@@ -18,8 +18,7 @@ Local documentation harvester exposed over MCP as the `docharvest` server
    docset. Re-capturing a large site is minutes of network work.
 2. Domains are bare hosts without `www.` (e.g. `docs.openalgo.in`). Library
    root: `~/.docharvest/docs/<domain>/`.
-3. Captures write to the local library. Pass `output_mode="library"` unless the
-   user explicitly wants a project-local `<domain>-docs/` directory.
+3. Pass `output_mode="library"` for the searchable library. Its consolidated handbook is `docs.md`. Project-local output uses `book.md`; choose both only when needed.
 4. Harness-neutral by design. This skill depends only on standard MCP over
    stdio, so it loads in any MCP-capable agent harness (Cursor, Claude
    Code/Desktop, VS Code, Windsurf, OpenCode, Codex, Oh My Pi). Install a copy
@@ -36,12 +35,7 @@ Local documentation harvester exposed over MCP as the `docharvest` server
 
 ## Workflow
 
-1. `download_docs(url=..., output_mode="library")` — auto-detects the platform,
-   crawls, writes page tree + `docs.md` + `llms.txt` + `llms-full.txt`,
-   snapshots the previous version, and re-indexes FTS5. Report
-   `pages_captured`, `warnings`, `library_path`. A large corpus can take
-   minutes; the MCP entry should set `"timeout": 0` so the client does not
-   abort mid-crawl, and `max_pages` caps the crawl when only a slice is wanted.
+1. `download_docs(url=..., output_mode="library")` captures the named public source in its relevant same-site scope. Known providers use dedicated discovery; other sources use bounded fallback. Report `pages_captured`, `warnings`, `library_path`, `partial`, `pages_failed`, `pages_revalidated`, `pages_retained`, `removed_urls` and actual `report_path`/`partial_path` when present. A report may be absent after zero-page failure or cancellation. First capture retrieves discovered pages; later eligible library captures can revalidate unchanged content. Set `full_refresh=True` (MCP) or CLI `--full-refresh` to bypass DocHarvest reuse. If a partial refresh has a prior verified active snapshot, keep that book and inspect partial output separately. Retry the whole source using original settings; manual failed-only recovery is unavailable. Allow adequate harness timeouts. `max_pages` is an intentionally limited slice.
 2. `search_docs(query, domain=..., max_tokens=...)` — cheapest retrieval; BM25
    over sections with `title`/`url`/`snippet`. The approximate response budget
    bounds returned snippets, and punctuation is escaped (e.g. `2.0.2.2`).
@@ -61,3 +55,5 @@ Local documentation harvester exposed over MCP as the `docharvest` server
 
 Never invent a URL: capture exactly what the user named, and say so when the
 library has no matching domain.
+
+Never bypass paywalls, login gates, CAPTCHA, robots restrictions or redirect boundaries. Do not send private or credentialed URLs. Capture may be partial or unavailable; explain what the returned evidence establishes. Captured material retains its source terms.

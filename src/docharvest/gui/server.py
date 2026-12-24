@@ -66,8 +66,12 @@ _PUBLIC_API_METHODS = frozenset(
     {
         "detect",
         "start_capture",
+        "start_batch",
+        "retry_capture",
+        "get_capture_status",
         "cancel_capture",
         "reset_capture",
+        "clear_inactive_locks",
         "get_lock_status",
         "list_library",
         "get_library_doc",

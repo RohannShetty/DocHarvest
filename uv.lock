@@ -596,7 +596,7 @@ wheels = [
 
 [[package]]
 name = "docharvest"
-version = "11.8.0"
+version = "11.9.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -645,8 +645,8 @@ requires-dist = [
     { name = "markdownify", specifier = ">=0.11.0" },
     { name = "mcp", specifier = ">=1.2.0,<3.0.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.2.0,<3.0.0" },
-    { name = "playwright", marker = "extra == 'js'", specifier = ">=1.40.0" },
-    { name = "playwright", marker = "extra == 'render'", specifier = ">=1.40.0" },
+    { name = "playwright", marker = "extra == 'js'", specifier = ">=1.48.0" },
+    { name = "playwright", marker = "extra == 'render'", specifier = ">=1.48.0" },
     { name = "pyperclip", specifier = ">=1.8.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.1.1" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=1.4.0" },

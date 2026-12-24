@@ -1,6 +1,6 @@
-"""DocHarvest (docharvest) v11.8.0 — Modern shadcn/ui Desktop & CLI documentation harvesting platform."""
+"""DocHarvest (docharvest) v11.9.0 — Modern shadcn/ui Desktop & CLI documentation harvesting platform."""
 
-__version__ = "11.8.0"
+__version__ = "11.9.0"
 __author__ = "Rohan Shetty"
 
 from .utils import (

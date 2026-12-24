@@ -6,7 +6,7 @@ asset (``scripts/build-brand-kit.mjs``):
 
     assets/logo.svg                        tile mark (README, avatars)
     assets/logo-icon.svg                   bare glyph
-    docs/app/icon.svg                      standalone Field Guide favicon (website palette)
+    docs/app/icon.svg                      website favicon (same tile mark)
     docs/public/assets/*.svg               the website's copies
     docs/public/assets/social-preview.svg  the GitHub social card
     brand/brand-kit.svg                    the identity board
@@ -18,7 +18,7 @@ glyph. Two logos, one product. So the guards are:
 
 * every asset is reproducible from the tokens (no hand-edited copies),
 * no asset names a colour outside the token palette,
-* the mark is the geometry in docs/brand/BRAND.md §3.2 - flat, square, one amber.
+* the mark is the geometry in docs/brand/BRAND.md §3.2 - flat folded page and one harvest leaf.
 """
 from __future__ import annotations
 
@@ -37,20 +37,18 @@ GENERATOR = REPO / "scripts" / "build-brand-kit.mjs"
 LOGO = REPO / "assets" / "logo.svg"
 LOGO_ICON = REPO / "assets" / "logo-icon.svg"
 FAVICON = REPO / "docs" / "app" / "icon.svg"
-FIELD_GUIDE_CSS = REPO / "docs" / "app" / "field-guide-tokens.css"
+FRONTEND_MARK = REPO / "frontend" / "src" / "assets" / "brand-mark.svg"
 PUBLIC = REPO / "docs" / "public" / "assets"
 SOCIAL = PUBLIC / "social-preview.svg"
 BRAND_KIT = REPO / "brand" / "brand-kit.svg"
 
-GENERATED_ASSETS = [LOGO, LOGO_ICON, FAVICON, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg", SOCIAL, BRAND_KIT]
+GENERATED_ASSETS = [LOGO, LOGO_ICON, FAVICON, FRONTEND_MARK, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg", SOCIAL, BRAND_KIT, REPO / "assets" / "social-preview.svg"]
 
 # The mark's geometry table (docs/brand/BRAND.md §3.2).
-MARK_PAGE_RECT = re.compile(
-    r'<rect x="100" y="142" width="170" height="228" rx="30" fill="none" '
-    r'stroke="(?P<page>[^"]+)" stroke-width="26"/>'
-)
-MARK_CHEVRON = 'd="M288 206 L344 256 L288 306"'
-MARK_CURSOR = '<line x1="374" y1="306" x2="412" y2="306"'
+MARK_PAGE = 'd="M122 106H253L328 181V406H122Z"'
+MARK_FOLD = 'd="M253 106V181H328"'
+MARK_LEAF = 'd="M248 366L306 263L399 218L376 302Z"'
+MARK_STEM = 'd="M248 366L355 277"'
 
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}")
 
@@ -97,33 +95,60 @@ def test_assets_are_reproducible_from_the_tokens() -> None:
     )
 
 
+def test_generator_rejects_and_repairs_crlf(tmp_path: Path) -> None:
+    """A Windows line-ending conversion must not change generated SVG bytes."""
+    if shutil.which("node") is None:
+        pytest.skip("node is unavailable, cannot regenerate")
+    files = [
+        GENERATOR, TOKENS, REPO / "pyproject.toml", *GENERATED_ASSETS,
+        REPO / "brand/social-preview.json", REPO / "assets/social-preview.png",
+        REPO / "brand/brand-kit.png", PUBLIC / "og-sheet.png",
+    ]
+    for source in files:
+        target = tmp_path / source.relative_to(REPO)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+    # Use a non-raster-bound logo so the SVG comparison itself is tested.
+    logo = tmp_path / LOGO.relative_to(REPO)
+    original = logo.read_bytes()
+    assert b"\r" not in original
+    logo.write_bytes(original.replace(b"\n", b"\r\n"))
+    command = ["node", str(tmp_path / GENERATOR.relative_to(REPO))]
+    stale = subprocess.run(
+        [*command, "--check"], capture_output=True, text=True, timeout=120,
+    )
+    assert stale.returncode != 0
+    assert "assets/logo.svg STALE" in stale.stderr
+    subprocess.run(command, check=True, capture_output=True, timeout=120)
+    assert logo.read_bytes() == original
+    subprocess.run([*command, "--check"], check=True, capture_output=True, timeout=120)
+
+
 # --------------------------------------------------------------------------
 # the mark is the mark
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", [LOGO, LOGO_ICON, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg"], ids=lambda p: str(p.relative_to(REPO)))
+@pytest.mark.parametrize("path", [LOGO, LOGO_ICON, FAVICON, FRONTEND_MARK, PUBLIC / "logo.svg", PUBLIC / "logo-icon.svg"], ids=lambda p: str(p.relative_to(REPO)))
 def test_mark_uses_the_documented_geometry(path: Path) -> None:
     """The glyph in BRAND.md §3.2, not a redrawn approximation of it."""
     svg = read(path)
-    assert MARK_PAGE_RECT.search(svg), f"{path.name}: the page is not the documented rect"
-    assert MARK_CHEVRON in svg, f"{path.name}: the prompt is not the documented chevron"
-    assert MARK_CURSOR in svg, f"{path.name}: the prompt cursor is missing"
+    assert MARK_PAGE in svg, f"{path.name}: folded page outline is inconsistent"
+    assert MARK_FOLD in svg and MARK_STEM in svg, f"{path.name}: fold/stem missing"
+    assert MARK_LEAF in svg, f"{path.name}: harvest leaf missing"
 
 
 def test_the_two_marks_are_identical_across_surfaces() -> None:
     """Original product artwork remains identical in the README and archived web assets."""
     assert read(LOGO) == read(PUBLIC / "logo.svg")
     assert read(LOGO_ICON) == read(PUBLIC / "logo-icon.svg")
+    assert read(LOGO) == read(FAVICON) == read(FRONTEND_MARK)
 
 
-def test_field_guide_favicon_uses_its_own_paper_and_annotation_tokens() -> None:
-    css = read(FIELD_GUIDE_CSS).split(":root.dark", 1)[0]
-    field_guide_ink = re.search(r"--match:\s*(#[0-9A-Fa-f]{6})\s*;", css)
-    field_guide_paper = re.search(r"--bond:\s*(#[0-9A-Fa-f]{6})\s*;", css)
-    assert field_guide_ink and field_guide_paper
-    assert HEX_RE.findall(read(FAVICON)) == [field_guide_ink[1], field_guide_paper[1]]
-    assert read(FAVICON) != read(LOGO), "the standalone website must have its own favicon"
+def test_favicon_and_desktop_share_the_canonical_tile() -> None:
+    assert read(FAVICON) == read(LOGO) == read(FRONTEND_MARK)
+    assert 'viewBox="0 0 512 512"' in read(FAVICON)
 
 
 def test_the_bare_glyph_has_no_tile() -> None:
@@ -140,7 +165,7 @@ def test_no_asset_uses_a_gradient(path: Path) -> None:
     assert "filter=" not in svg, f"{path.name} reintroduced a glow filter"
 
 
-@pytest.mark.parametrize("path", [path for path in GENERATED_ASSETS if path != FAVICON], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", GENERATED_ASSETS, ids=lambda p: p.name)
 def test_no_asset_uses_a_colour_outside_the_palette(path: Path) -> None:
     tokens = load_tokens()
     allowed = {
@@ -158,19 +183,14 @@ def test_no_asset_uses_a_colour_outside_the_palette(path: Path) -> None:
     )
 
 
-def test_the_prompt_is_the_only_amber_in_the_mark() -> None:
-    """One accent per composition: in the bare glyph, amber is the prompt only."""
+def test_the_leaf_is_the_only_accent_in_each_glyph_palette() -> None:
     tokens = load_tokens()
-    amber = tokens["primitives"]["dark"]["match"]
     svg = read(LOGO_ICON)
-    amber_lines = [line for line in svg.splitlines() if amber in line]
-    assert len(amber_lines) == 2, (
-        "the mark's amber belongs to the chevron and the cursor only, "
-        f"found {len(amber_lines)} amber elements"
-    )
-    assert any(MARK_CHEVRON in line for line in amber_lines)
-    assert any(MARK_CURSOR in line for line in amber_lines)
-
+    for mode in ("dark", "light"):
+        accent = tokens["primitives"][mode]["match"]
+        accent_lines = [line for line in svg.splitlines() if accent in line]
+        assert len(accent_lines) == 1, f"{mode}: accent should belong only to the leaf"
+        assert MARK_LEAF in accent_lines[0]
 
 # --------------------------------------------------------------------------
 # the board and the card
@@ -210,7 +230,7 @@ def test_social_card_is_the_documented_1280x640() -> None:
 
 
 def test_social_headline_clears_the_terminal_panel() -> None:
-    """The claim sits left of the terminal card at 668px and must not run under it.
+    """The claim sits left of the capture-contract diagram at 668px and must not run under it.
 
     The card is rendered by GitHub with whatever font is installed, so the
     headline is measured with a generous per-character advance rather than
@@ -218,12 +238,12 @@ def test_social_headline_clears_the_terminal_panel() -> None:
     """
     svg = read(SOCIAL)
     panel = re.search(
-        r'<rect x="(\d+)" y="150" width="\d+" height="\d+" fill="'
+        r'<rect x="(\d+)" y="150" width="\d+" height="\d+" rx="\d+" fill="'
         + load_tokens()["primitives"]["dark"]["bond-2"]
         + r'"',
         svg,
     )
-    assert panel, "the terminal panel is missing from the card"
+    assert panel, "the capture-contract panel is missing from the card"
     panel_left = int(panel.group(1))
 
     headline = [
@@ -249,15 +269,41 @@ def test_social_headline_clears_the_terminal_panel() -> None:
         )
 
 
-def test_browser_chrome_matches_the_field_guide_backgrounds() -> None:
-    """The early paint script and browser chrome must match the website palette."""
-    css = read(FIELD_GUIDE_CSS)
-    light, dark = css.split(":root.dark", 1)
+def test_browser_chrome_matches_both_canonical_backgrounds() -> None:
     layout = read(REPO / "docs" / "app" / "layout.tsx")
-    for mode, colors in (("light", light), ("dark", dark)):
-        match = re.search(r"--bond:\s*(#[0-9A-Fa-f]{6})\s*;", colors)
-        assert match and match[1] in layout, f"{mode} browser chrome differs from the page"
-    assert "DOC HARVEST FIELD GUIDE" in layout
+    provider = read(REPO / "docs" / "components" / "ThemeProvider.tsx")
+    for mode in ("light", "dark"):
+        shade = load_tokens()["primitives"][mode]["bond"]
+        assert shade in layout and shade in provider, f"{mode} browser chrome differs from the page"
+    assert "antialiased light" in layout
+    assert "classList.toggle('light'" in provider and "classList.toggle('dark'" in provider
+
+
+def test_social_raster_is_bound_to_generated_svg() -> None:
+    import hashlib
+    import struct
+    info = json.loads((REPO / "brand" / "social-preview.json").read_text(encoding="utf-8"))
+    assert info["source"] == "docs/public/assets/social-preview.svg"
+    assert info["artifact"] == "docs/public/assets/og-sheet.png"
+    source = (REPO / info["source"]).read_bytes()
+    raster = (REPO / info["artifact"]).read_bytes()
+    assert hashlib.sha256(source).hexdigest() == info["source_sha256"]
+    assert hashlib.sha256(raster).hexdigest() == info["artifact_sha256"]
+    assert raster[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", raster[16:24]) == (1280, 640) == (info["width"], info["height"])
+    expected = {
+        ("assets/social-preview.svg", "assets/social-preview.png"): (1280, 640),
+        ("brand/brand-kit.svg", "brand/brand-kit.png"): (2400, 1800),
+    }
+    assert len(info["mirrors"]) == len(expected)
+    for row in info["mirrors"]:
+        source = (REPO / row["source"]).read_bytes()
+        artifact = (REPO / row["artifact"]).read_bytes()
+        assert hashlib.sha256(source).hexdigest() == row["source_sha256"]
+        assert hashlib.sha256(artifact).hexdigest() == row["artifact_sha256"]
+        assert artifact[:8] == raster[:8]
+        assert struct.unpack(">II", artifact[16:24]) == expected[(row["source"], row["artifact"])]
+    assert (REPO / "assets/social-preview.png").read_bytes() == raster
 
 
 def test_local_design_notes_match_the_tokens_when_present() -> None:

@@ -3,18 +3,19 @@
 import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, Copy } from 'lucide-react';
 import Image from 'next/image';
-import Link from 'next/link';
+import { StaticLink } from '@/components/StaticLink';
 import { Header } from './Header';
 import { IndexSheet } from './IndexSheet';
 import { InstallModal } from './InstallModal';
 import { SiteFooter } from './SiteFooter';
 import { WORKFLOW_PATHS } from './WorkflowPaths';
 import { FAQ_ITEMS } from '../data/showcaseData';
+import { VERSION } from '../lib/version';
 import { formatBytes, isoDate, type IndexData, type ManifestCapture } from '../lib/indexData';
 import styles from './DocHarvestHome.module.css';
 
 const repo = 'https://github.com/RohannShetty/DocHarvest';
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? (process.env.GITHUB_ACTIONS === 'true' ? '/DocHarvest' : '');
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const guides = [
   { path: 'outputs', title: 'Outputs', detail: 'From a Markdown page to the local search index, plus optional PDF and RAG exports.' },
   { path: 'mcp', title: 'MCP reference', detail: 'Connect an agent and give it tools to search and read your local library.' },
@@ -24,9 +25,10 @@ const guides = [
 ] as const;
 
 const steps = [
-  { title: 'Capture the URL', text: 'Point DocHarvest at a public docs site. It follows the documentation within the scope you choose.' },
-  { title: 'Keep the Markdown', text: 'Read one file per page, a combined book, and a manifest. Each captured page keeps a link to its source.' },
-  { title: 'Use it in your agent', text: 'Give the agent the files directly, install the bundled skill, or connect the local MCP server.' },
+  { title: 'Source', detail: 'Choose a public URL', text: 'Enter the public site you are allowed to capture. Set a limit or scope if you need one.' },
+  { title: 'Capture', detail: 'Collect and clean', text: 'Dedicated readers or the generic fallback discover pages and turn successful fetches into Markdown.' },
+  { title: 'Verify', detail: 'Keep evidence', text: 'Captured pages retain their source URL and content hash. Review warnings and missing pages before relying on a corpus.' },
+  { title: 'Library', detail: 'Read, search, reuse', text: 'Open the page files and combined book directly, use local search, or connect the bundled skill or MCP server.' },
 ] as const;
 
 function WorkflowChooser() {
@@ -130,21 +132,24 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
         <section id="product" className={styles.hero} aria-labelledby="home-title">
           <div className={styles.heroGrid}>
             <div className={styles.intro}>
-              <p className={styles.label}>Local documentation compiler</p>
-              <h1 id="home-title">Turn docs into files your agent can cite.</h1>
-              <p className={styles.lede}>Capture public documentation as source-linked Markdown, then search it or use it with your coding agent. The library stays on your machine.</p>
+              <p className={styles.eyebrow}>Documentation, kept local</p>
+              <h1 id="home-title">Turn public web content into files your agent can cite.</h1>
+              <p className={styles.lede}>Bring public documentation, wikis, articles and knowledge sites into a source-linked library. Read, search, compare, and share context with your coding agent without a hosted scraping account.</p>
               <div className={styles.actions}>
                 <button type="button" className={styles.primary} onClick={openInstall}>Install DocHarvest</button>
                 <a className={styles.secondary} href="#how-it-works">How it works</a>
               </div>
-              <p className={styles.quiet}>Open source · MIT · No account required</p>
+              <p className={styles.quiet}>MIT licensed · No DocHarvest account required</p>
             </div>
 
             <figure className={styles.specimen}>
               <figcaption className={styles.specimenTitle}>
-                <span>Captured example</span>
+                <span>Recorded capture <small>Historical sample</small></span>
                 {sample?.captured ? <time dateTime={sample.captured}>{isoDate(sample.captured)}</time> : null}
               </figcaption>
+              <div className={styles.pathStrip} aria-label="Illustrative capture path">
+                <span>Source</span><span>Capture</span><span>Verify</span><span>Library</span>
+              </div>
               <div className={styles.command}>
                 <code>{command}</code>
                 <button type="button" onClick={copyCapture} aria-label="Copy capture command">
@@ -162,7 +167,7 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
                 <pre aria-label="Captured Markdown excerpt"><code>{excerpt}</code></pre>
               </div> : null}
               <div className={styles.plateFoot}>
-                <p><strong>Agent input:</strong> use this file directly, or read it through MCP.</p>
+                <p><strong>Source-linked output.</strong> Use the file directly, or read it through MCP. Example data, not a live capture.</p>
                 {sourcePage ? <a href={sourcePage}>Open source page</a> : null}
               </div>
             </figure>
@@ -176,8 +181,25 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
               <h2 id="flow-title">From a public URL to a local library.</h2>
             </div>
             <ol className={styles.flow}>
-              {steps.map((step) => <li key={step.title}><h3>{step.title}</h3><p>{step.text}</p></li>)}
+              {steps.map((step) => <li key={step.title}><span className={styles.stageDot} aria-hidden="true" /><span className={styles.stageName}>{step.title}</span><h3>{step.detail}</h3><p>{step.text}</p></li>)}
             </ol>
+          </div>
+        </section>
+
+        <section className={styles.scopeBand} aria-labelledby="scope-title">
+          <div className={styles.wrap}>
+            <div className={styles.scopeGrid}>
+              <h2 id="scope-title">A useful capture is an honest one.</h2>
+              <div>
+                <p>Capture public pages available within your chosen scope. Some sites need optional browser rendering; access restrictions, unreachable pages and website changes can prevent a complete result.</p>
+                <ul className={styles.scopeNotes}>
+                  <li>Check the source URLs and warnings before using the library.</li>
+                  <li>Keep versioned snapshots and compare changed content when a new capture succeeds.</li>
+                  <li>No login, paywall or CAPTCHA bypass.</li>
+                </ul>
+                <StaticLink href="/platforms/" className={styles.textLink}>Read the capture boundaries and supported readers</StaticLink>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -190,7 +212,7 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
               <h2 id="compatibility-title">Find the right setup for your client.</h2>
               <p>Browse the configuration recipes for Codex, Kilo Code and OpenCode, plus directory entries for Pi, Claude Code and other coding clients. Installer evidence and live client verification are different things.</p>
             </div>
-            <Link className={styles.secondary} href="/compatibility/">Explore the compatibility directory</Link>
+            <StaticLink className={styles.secondary} href="/compatibility/">Explore the compatibility directory</StaticLink>
           </div>
         </section>
 
@@ -201,19 +223,28 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
               <h2 id="sample-title">Search what DocHarvest actually wrote.</h2>
               <p>This filter searches checked-in capture samples. It does not crawl the web or send your search to a server.</p>
             </div>
-            <details className={styles.screens}>
-              <summary>See Capture Studio and the Document Library</summary>
-              <div className={styles.screenGrid}>
-                <figure>
-                  <Image src={`${basePath}/assets/capture_studio.png`} alt="Capture Studio showing the detected provider and capture progress" width={1024} height={576} />
-                  <figcaption>Capture Studio</figcaption>
-                </figure>
-                <figure>
-                  <Image src={`${basePath}/assets/document_library.png`} alt="Document Library listing captures with search and export actions" width={1024} height={512} />
-                  <figcaption>Document Library</figcaption>
-                </figure>
+            <div className={styles.productShots} aria-label="Verified product captures">
+              <figure>
+                <a href={basePath + '/assets/product/capture-complete.png'} aria-label="Open full-size capture workbench screenshot">
+                  <Image src={basePath + '/assets/product/capture-complete.png'} alt="DocHarvest capture workbench showing two saved synthetic pages" width={1366} height={900} unoptimized />
+                </a>
+                <figcaption><strong>Capture workbench.</strong> Completed synthetic capture with actual saved, fetched and failed counts.</figcaption>
+              </figure>
+              <figure>
+                <a href={basePath + '/assets/product/reader-source.png'} aria-label="Open full-size source-linked reader screenshot">
+                  <Image src={basePath + '/assets/product/reader-source.png'} alt="DocHarvest document reader showing source URL and stored content hash" width={1366} height={900} unoptimized />
+                </a>
+                <figcaption><strong>Source-linked reader.</strong> Inspect a saved page, its original URL and content hash.</figcaption>
+              </figure>
+              <p className={styles.shotNote}>Actual {VERSION} packaged browser companion, recorded using a synthetic loopback fixture. No private data or simulated screenshot.</p>
+            </div>
+            <div className={styles.evidenceStrip}>
+              <div>
+                <strong>Capture Studio → Library</strong>
+                <p>Capture from the app or CLI, then inspect the saved pages. The searchable sample below comes from recorded files, not a simulated desktop screenshot.</p>
               </div>
-            </details>
+              <code>pages/ · book.md · llms.txt · llms-full.txt</code>
+            </div>
             <div className={styles.results}>
               <IndexSheet rows={indexData.rows} provenance={indexData.provenance} mode="specimen" />
             </div>
@@ -228,10 +259,10 @@ export function DocHarvestHome({ indexData, sample }: { indexData: IndexData; sa
             </div>
             <ul className={styles.guides}>
               {guides.map((guide) => <li key={guide.path} id={guide.path === 'mcp' ? 'integrations' : guide.path === 'compare' ? undefined : guide.path}>
-                <Link href={`/${guide.path}/`}>
+                <StaticLink href={`/${guide.path}/`}>
                   <strong>{guide.title}</strong>
                   <span>{guide.detail}</span>
-                </Link>
+                </StaticLink>
               </li>)}
             </ul>
             <div id="proof" className={styles.evidence}>{sample?.bytes['book.md'] != null ? <p>The Pi sample’s combined book is {formatBytes(sample.bytes['book.md'])}. File size varies with the source and capture settings.</p> : null}<a href={`${repo}/blob/master/docs/CLAIMS.md`}>How product claims are checked</a></div>

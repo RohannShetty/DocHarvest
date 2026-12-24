@@ -1,4 +1,6 @@
 # DocHarvest — Consultant Review
+
+> **Historical review:** This report covers v11.1.0 in September 2026. Current behavior and measured claims are in [README](../README.md) and [CLAIMS](CLAIMS.md).
 **Product, Marketing & Website Overhaul Report**
 
 | | |

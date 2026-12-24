@@ -27,7 +27,7 @@ const KEYBINDINGS = {
   "Open command palette": "Ctrl+K",
   "Toggle theme": "Ctrl+T",
   "Refresh library": "Shift+Ctrl+R",
-  "Switch to Capture Studio (tab 1)": "1",
+  "Switch to Capture Workbench (tab 1)": "1",
   "Switch to Document Library (tab 2)": "2",
   "Switch to Search Studio (tab 3)": "3",
   "Switch to Snapshot Diff (tab 4)": "4",
@@ -82,7 +82,7 @@ export const CommandMenu: React.FC<CommandMenuProps> = ({
             }}
           >
             <Download className="mr-2 h-4 w-4 text-muted-foreground" />
-            <span>Capture Studio</span>
+            <span>Capture Workbench</span>
             <CommandShortcut>1</CommandShortcut>
           </CommandItem>
           <CommandItem
