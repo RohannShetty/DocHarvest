@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [11.9.0] - Unreleased
+## [11.9.0] - 2026-12-24
 
 ### Added
 - Capture public documentation, articles and wikis within a relevant same-site scope.
@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resolve GitHub Pages asset paths and use direct static links to avoid missing prefetch requests.
 - Isolate browser test profiles from the synthetic application home.
 
-Verification and publication remain separate. See [the claims ledger](docs/CLAIMS.md) for evidence and limits.
+All 13 review CI checks passed. See [the claims ledger](docs/CLAIMS.md) for evidence and limits.
 
 ## [11.8.0] - 2026-12-22
 
